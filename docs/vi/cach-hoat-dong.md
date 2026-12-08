@@ -91,7 +91,7 @@ Mỗi trang có frontmatter YAML (`title`, `aliases`, `status`, `tier`, `summary
 
 ### Bước 2: Model phụ trích xuất
 
-Prompt gồm: quy tắc thể loại (tiên hiệp / đô thị / trinh thám / quần tượng), **bảng tóm tắt thực thể** (tên chính, biệt danh, trạng thái và quan hệ hiện tại, để model thấy giá trị cũ), nguyên văn lô, và **schema JSON bị khóa** (`LOCKED_EXTRACTION_SCHEMA`):
+Prompt gồm: quy tắc thể loại (chung / tiên hiệp / đô thị / trinh thám / quần tượng; mặc định là "Chung / Đa thể loại"), **bảng tóm tắt thực thể** (tên chính, biệt danh, trạng thái và quan hệ hiện tại, để model thấy giá trị cũ), nguyên văn lô, và **schema JSON bị khóa** (`LOCKED_EXTRACTION_SCHEMA`):
 
 ```json
 {

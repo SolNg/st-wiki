@@ -1,6 +1,18 @@
 // ST-WikiCore: toàn bộ tham số mặc định, thư viện preset theo thể loại và các mẫu Prompt theo từng giai đoạn
 
 export const GENRE_PRESETS = {
+    general: {
+        id: 'general',
+        label: 'Chung / Đa thể loại',
+        customRules: [
+            '1. Thời gian và địa điểm giữ đúng cách gọi của nguyên văn (lịch pháp, canh giờ, ngày giờ hiện đại, niên hiệu giả tưởng…), không tự quy đổi sang hệ khác.',
+            '2. Độc thoại nội tâm, giấc mơ, ảo cảnh, tin nhắn riêng hay truyền âm chỉ thuộc phạm vi biết của người trong cuộc; tuyệt đối không ghi thành sự thật đã biết của nhân vật vắng mặt hoặc không nghe thấy.',
+            '3. Phân biệt sự thật khách quan với lời khai, lời nói dối, tin đồn và suy đoán (lie / rumor / imagination); lời người khác thuật lại ghi vào "Ranh giới nhận thức" kèm nguồn.',
+            '4. Theo dõi các biến động có tính duy trì: thương thế/thể trạng, năng lực/cấp bậc, vật phẩm then chốt và quyền sở hữu, quan hệ/thiện cảm, phe phái/lập trường.',
+            '5. Nghi điểm, bí ẩn và ước hẹn chưa giải quyết đăng ký bằng foreshadowing_ops, giải xong mới đóng.',
+            '6. Nhân vật trùng tên kèm hậu tố phân biệt; người qua đường vô danh xuất hiện một lần không lập mục từ.'
+        ].join('\n')
+    },
     xianxia: {
         id: 'xianxia',
         label: 'Kỳ ảo trường thiên / Tiên hiệp',
@@ -218,9 +230,9 @@ export function createDefaultSettings() {
 
         // 4. Prompt và quy tắc ràng buộc
         prompts: {
-            genrePreset: 'xianxia',
+            genrePreset: 'general',
             detailPreset: 'full',
-            customRules: GENRE_PRESETS.xianxia.customRules,
+            customRules: GENRE_PRESETS.general.customRules,
             templates: {
                 extract: DEFAULT_PROMPTS.extract,
                 polish: DEFAULT_PROMPTS.polish,
