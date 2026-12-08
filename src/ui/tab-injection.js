@@ -47,14 +47,6 @@ export function createInjectionTab(app) {
                     <input class="wc-range" type="range" id="wc-rng-hcap" min="4000" max="60000" step="1000" value="${inj.historyCap}" />
                 </label>
                 <label class="wc-field">
-                    <span class="wc-label"><span>Ngân sách ảnh chụp thường trú (canon+state)</span><span class="wc-label-value" id="wc-val-pinned">${inj.pinnedBudget} tok</span></span>
-                    <input class="wc-range" type="range" id="wc-rng-pinned" min="800" max="12000" step="200" value="${inj.pinnedBudget}" />
-                </label>
-                <label class="wc-field">
-                    <span class="wc-label"><span>Tổng ngân sách gọi lại động recallBudget</span><span class="wc-label-value" id="wc-val-recall">${inj.recallBudget} tok</span></span>
-                    <input class="wc-range" type="range" id="wc-rng-recall" min="1000" max="24000" step="200" value="${inj.recallBudget}" />
-                </label>
-                <label class="wc-field">
                     <span class="wc-label"><span>Số trang gọi lại động topK</span><span class="wc-label-value" id="wc-val-topk">${inj.topK} trang</span></span>
                     <input class="wc-range" type="range" id="wc-rng-topk" min="1" max="12" step="1" value="${inj.topK}" />
                 </label>
@@ -67,8 +59,7 @@ export function createInjectionTab(app) {
                 Giải thích thuật ngữ:<br />
                 · Đệm chồng lấn: tầng đã biên soạn vẫn kèm thêm nguyên văn vài tầng cuối, để khỏi bị cắt giữa chừng câu chuyện.<br />
                 · Trần cứng cửa sổ nguyên văn: nguyên văn gần nhất giữ tối đa bao nhiêu token, vượt thì cắt từng đoạn từ phía trước.<br />
-                · Ngân sách ảnh chụp thường trú: phần thiết lập thế giới quan + cảnh hiện tại được kèm theo mỗi lượt, lớn tối đa bao nhiêu.<br />
-                · Tổng ngân sách gọi lại động: ký ức tìm lại theo chủ đề mỗi lượt, tổng cộng lớn tối đa bao nhiêu.<br />
+                · Ký ức chèn vào không bị cắt theo token: lượng chèn chỉ do số trang (topK) và số sự thật mỗi nhân vật quyết định. Muốn tiết kiệm token thì bật chế độ viết "Gọn" ở tab Prompt.<br />
                 · Số trang gọi lại động: mỗi lượt kèm vào tối đa mấy trang mục từ.<br />
                 · Độ sâu tiêm: gói ký ức này chèn ở vị trí thứ mấy đếm ngược lên trong hội thoại, 0 là sát tin nhắn mới nhất.
             </div>
@@ -109,9 +100,9 @@ export function createInjectionTab(app) {
             <div class="wc-muted" style="margin-top:6px;">Tiết kiệm token: mỗi lượt kèm ít ký ức nhất, rẻ nhất nhưng dễ quên chuyện hơn. Cân bằng: cài đặt xuất xưởng. Ưu tiên chi tiết: kèm nhiều ký ức nhất, đầy đủ nhất, hợp nhất với cốt truyện dài, đổi lại mỗi lượt đắt hơn.</div>
         `;
         const INJ_PRESETS = {
-            eco: { pinnedBudget: 2000, recallBudget: 2000, topK: 3, historyCap: 16000, overlap: 2, maxFactsPerCharacter: 5 },
-            balanced: { pinnedBudget: 3500, recallBudget: 4000, topK: 4, historyCap: 28000, overlap: 4, maxFactsPerCharacter: 8 },
-            detail: { pinnedBudget: 6000, recallBudget: 10000, topK: 8, historyCap: 45000, overlap: 6, maxFactsPerCharacter: 14 }
+            eco: { topK: 3, historyCap: 16000, overlap: 2, maxFactsPerCharacter: 5 },
+            balanced: { topK: 4, historyCap: 28000, overlap: 4, maxFactsPerCharacter: 8 },
+            detail: { topK: 8, historyCap: 45000, overlap: 6, maxFactsPerCharacter: 14 }
         };
         presetSec.querySelectorAll('[data-inj-preset]').forEach((b) => {
             b.addEventListener('click', async () => {
@@ -128,13 +119,11 @@ export function createInjectionTab(app) {
 
         bindRange('#wc-rng-overlap', '#wc-val-overlap', 'injection.overlap', ' tầng');
         bindRange('#wc-rng-hcap', '#wc-val-hcap', 'injection.historyCap', ' tok');
-        bindRange('#wc-rng-pinned', '#wc-val-pinned', 'injection.pinnedBudget', ' tok');
-        bindRange('#wc-rng-recall', '#wc-val-recall', 'injection.recallBudget', ' tok');
         bindRange('#wc-rng-topk', '#wc-val-topk', 'injection.topK', ' trang');
         bindRange('#wc-rng-depth', '#wc-val-depth', 'injection.depth', '');
         container.appendChild(modeSec);
 
-        // 1.5 Ngân sách phân cấp ba bậc theo độ quan trọng nhân vật (có thể chỉ định từng nhân vật là cốt lõi/chủ yếu/phụ trong [Kho tri thức Wiki])
+        // 1.5 Ngân sách phân cấp ba bậc theo độ quan trọng nhân vật (có thể chỉ định từng nhân vật là cốt lõi/chủ yếu/phụ trong tab [Kho Wiki])
         const tiers = inj.characterTiers || DEFAULT_TIER_BUDGETS;
         const tierList = [
             { key: 'core', title: 'Nhân vật cốt lõi (nhân vật chính / nữ chính)', data: { ...DEFAULT_TIER_BUDGETS.core, ...(tiers.core || {}) } },
@@ -145,19 +134,15 @@ export function createInjectionTab(app) {
         tierSec.className = 'wc-section';
         tierSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">Ngân sách phân cấp nhân vật (then chốt ngân sách cao · không then chốt ngân sách thấp)</h3>
+                <h3 class="wc-section-title">Phân cấp nhân vật (then chốt chèn nhiều sự thật · không then chốt chèn ít)</h3>
                 <button type="button" class="wc-btn wc-btn-sm" id="wc-reset-tiers">Khôi phục phân cấp mặc định</button>
             </div>
-            <div class="wc-muted">Trong form thẻ ở [Kho tri thức Wiki] có thể chuyển cấp "cốt lõi / chủ yếu / phụ" cho từng nhân vật; khi gửi tin sẽ theo giới hạn này chọn lọc các sự thật liên quan nhất gửi cho model chính (không cắt bớt hay tách sự thật lịch sử trong trang nhân vật).</div>
+            <div class="wc-muted">Trong form thẻ ở tab [Kho Wiki] có thể chuyển cấp "cốt lõi / chủ yếu / phụ" cho từng nhân vật; khi gửi tin sẽ theo giới hạn này chọn lọc các sự thật liên quan nhất gửi cho model chính (không cắt bớt hay tách sự thật lịch sử trong trang nhân vật).</div>
             <div class="wc-list">
                 ${tierList.map((t) => `
                     <div class="wc-section-block" style="border-top:none;padding:10px 0;">
                         <div style="font-weight:600;font-size:14px;margin-bottom:6px;">${esc(t.title)}</div>
                         <div class="wc-grid-2">
-                            <label class="wc-field">
-                                <span class="wc-label">Giới hạn tiêm mỗi trang (Token)</span>
-                                <input class="wc-input" type="number" min="200" max="16000" step="100" data-tier="${t.key}" data-field="tokenBudget" value="${t.data.tokenBudget}" />
-                            </label>
                             <label class="wc-field">
                                 <span class="wc-label">Số sự thật chọn lọc để tiêm (mục)</span>
                                 <input class="wc-input" type="number" min="1" max="50" step="1" data-tier="${t.key}" data-field="maxFacts" value="${t.data.maxFacts}" />
@@ -288,7 +273,7 @@ export function createInjectionTab(app) {
                                     <td data-label="Mục từ trúng" style="font-weight:600;">${esc(h.title)}${h.charTierLabel ? ` <span class="wc-tag">${esc(h.charTierLabel)}</span>` : ''}</td>
                                     <td data-label="Phân loại">${esc(h.category)}</td>
                                     <td data-label="Lý do trúng">${esc((h.reasons || []).join(' + '))}</td>
-                                    <td data-label="Token" class="wc-mono">${h.tokens}${h.charTokenBudget ? ` / ${h.charTokenBudget}` : ''}</td>
+                                    <td data-label="Token" class="wc-mono">${h.tokens}</td>
                                 </tr>
                             `).join('') || '<tr><td colspan="4" class="wc-muted">Không có mục từ gọi lại động</td></tr>'}
                         </tbody>

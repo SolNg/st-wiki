@@ -586,10 +586,12 @@ async function run() {
 
     // 回归：抽取详略三档预设的尾部指令各不相同，缺省仍是电报体
     const tailOf = (id) => buildExtractionMessages({ rawBatch: 'x', batchId: 'F0001-F0020', entityIndex: 'y', settings: { prompts: { detailPreset: id } } })[1].content;
-    assert.ok(tailOf('telegraph').includes('trong 60 chữ'), '电报体应限制每条 60 字');
-    assert.ok(tailOf('rich').includes('trong 120 chữ'), '叙事体应放宽到每条 120 字');
-    assert.ok(tailOf('detailed').includes('không quá 200 chữ'), '细节体应放宽到每条 200 字');
-    assert.ok(tailOf(undefined).includes('trong 60 chữ'), '未设置档位时默认电报体，行为不变');
+    assert.ok(tailOf('compact').includes('≤ 40 từ') && tailOf('compact').includes('Văn phong GỌN'), 'Chế độ Gọn: mỗi mục ≤ 40 từ + văn phong ghi chú');
+    assert.ok(tailOf('full').includes('≤ 150 từ') && tailOf('full').includes('Văn phong ĐẦY ĐỦ'), 'Chế độ Đầy đủ: mỗi mục ≤ 150 từ + văn xuôi');
+    assert.equal(tailOf('telegraph'), tailOf('compact'), 'Cấu hình cũ telegraph phải ánh xạ sang Gọn');
+    assert.equal(tailOf('rich'), tailOf('full'), 'Cấu hình cũ rich phải ánh xạ sang Đầy đủ');
+    assert.equal(tailOf('detailed'), tailOf('full'), 'Cấu hình cũ detailed phải ánh xạ sang Đầy đủ');
+    assert.equal(tailOf(undefined), tailOf('full'), 'Chưa đặt chế độ thì mặc định Đầy đủ');
 
     // 回归：区间重编不得回滚当前状态——state.md 快照与人物 status 保持最新进度
     const recompBase = {
@@ -1576,7 +1578,7 @@ async function run() {
         await vcs.gcOrphanBlobs();
 
         // 12.5 P1 #5：维护助手超长页分页 read_page(section/offset) 与 grep_page + 画像中段关系转折抽样
-        const bigFacts = Array.from({ length: 120 }, (_, i) => `- [F${i + 1}] 青云宗日常记录第${i + 1}条：${'练剑修心'.repeat(20)}`).join('\n');
+        const bigFacts = Array.from({ length: 120 }, (_, i) => `- [F${i + 1}] 青云宗日常记录第${i + 1}条：${'练剑修心'.repeat(50)}`).join('\n');
         const hugeMd = [
             '---', 'title: 顾清霜', 'category: character', 'status: alive', '---', '',
             '## Trạng thái hiện tại', '- Trạng thái: 镇守北境', '',

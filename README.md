@@ -13,7 +13,7 @@ Không cần triển khai dịch vụ backend bên ngoài, cũng không cần bu
 ### 1. Tách đọc/ghi và truy xuất tuyến dài
 - **Gọi lại lai bốn đường**: theo thứ tự ưu tiên gộp lần lượt các nhân vật được gọi tên trực tiếp trong lượt này, biệt danh ở các tầng gần và nhân vật đang có mặt, truy xuất lai WASM cùng mở rộng một bước trên đồ thị; ngoài ra gắn thêm một kênh phục bút chưa thu hồi, không chiếm suất số trang `topK`. Truy xuất nghìn trang mất dưới 1ms.
 - **Chấm điểm IDF cấp sự thật và mở rộng khi hỏi tổng kết**: tính IDF thời gian thực trong kho sự thật lịch sử của nhân vật, lọc hư từ và tăng trọng số cụm thực từ nhiều chữ. Khi phát hiện câu hỏi hồi cố kiểu "mấy lần, những gì, tổng cộng, còn nhớ không", giới hạn sự thật mỗi trang tự nới lên tối đa 22 mục và tăng ngân sách co giãn cho nhân vật được gọi tên trong lượt.
-- **Khử trùng sự thật liên trang và ngân sách phân cấp**: khi gọi lại cùng lúc nhiều nhân vật đồng hành sẽ tự bỏ qua sự kiện trùng. Nhân vật có ngân sách ba cấp cốt lõi / chủ yếu / phụ cùng ba preset một chạm tiết kiệm token / cân bằng / ưu tiên chi tiết; khi tiêm tự bóc hậu tố đường dẫn `cite:` để tiết kiệm 15–20% token.
+- **Khử trùng sự thật liên trang và phân cấp nhân vật**: khi gọi lại cùng lúc nhiều nhân vật đồng hành sẽ tự bỏ qua sự kiện trùng. Nhân vật chia ba cấp cốt lõi / chủ yếu / phụ (giới hạn số sự thật chọn lọc), cùng ba preset một chạm tiết kiệm / cân bằng / ưu tiên chi tiết. Bản Việt hóa **bỏ trần token**: ký ức chèn vào không bao giờ bị cắt cụt giữa chừng; khi tiêm tự bóc hậu tố đường dẫn `cite:` để tiết kiệm 15–20% token.
 - **Cửa sổ nguyên văn kiểu bậc thang**: trong cùng một lô ghim cố định điểm đầu nguyên văn `windowStart`, bảo vệ tỉ lệ trúng Prompt Cache. Việc cắt chỉ áp lên bản sao tạm, không sửa hội thoại gốc, kèm Kính soi tiêm thời gian thực.
 
 ### 2. Cách ly nhận thức và đường ghi tách đôi
@@ -51,7 +51,7 @@ Nếu cần cài thủ công ngoại tuyến, chép toàn bộ repo vào `SillyT
 ## Bắt đầu nhanh
 
 ### Bước 1: Cấu hình API model phụ
-1. Mở bàn làm việc, chuyển sang tab **Kết nối API**.
+1. Mở bàn làm việc, chuyển sang tab **API**.
 2. Mặc định dùng kết nối trực tiếp tương thích OpenAI tự định nghĩa; cũng có thể chuyển sang tái dùng Connection Profile hoặc API chính của Tavern:
    - Điền `API Base URL`, chương trình tự thêm `/v1`, tương thích DeepSeek, OpenAI, OpenRouter, SiliconFlow và các gateway trung chuyển.
    - Điền `API Key`; khóa được lưu riêng trong bảng `secrets` cục bộ, mọi bản xuất cấu hình và `.zip` đều loại vật lý khóa ra.
@@ -60,10 +60,10 @@ Nếu cần cài thủ công ngoại tuyến, chép toàn bộ repo vào `SillyT
 3. Nếu điện thoại kết nối thẳng gateway bên thứ ba bị lỗi CORS, tick **Chuyển tiếp yêu cầu qua proxy backend của Tavern**.
 
 ### Bước 2: Hội thoại mới tự chạy
-Khi mở hội thoại mới có không quá 20 tầng hợp lệ, extension sẽ tự dựng kho ký ức ban đầu theo thẻ nhân vật và tên người dùng. Sau đó cứ tích đủ độ dài lô cộng số tầng đệm (mặc định 10 + 4 tầng) là chạy biên soạn tăng dần im lặng ở nền, và sau khi nhập kho sẽ tự ẩn các tầng đầu đã được tóm tắt, đồng thời giữ nguyên văn vài tầng gần nhất làm đệm. Có thể chuyển ba preset độ chi tiết (kiểu điện tín / kiểu tự sự / kiểu chi tiết) và quy tắc thể loại ở tab **Prompt & Ràng buộc**.
+Khi mở hội thoại mới có không quá 20 tầng hợp lệ, extension sẽ tự dựng kho ký ức ban đầu theo thẻ nhân vật và tên người dùng. Sau đó cứ tích đủ độ dài lô cộng số tầng đệm (mặc định 10 + 4 tầng) là chạy biên soạn tăng dần im lặng ở nền, và sau khi nhập kho sẽ tự ẩn các tầng đầu đã được tóm tắt, đồng thời giữ nguyên văn vài tầng gần nhất làm đệm. Có thể chuyển chế độ viết **Gọn / Đầy đủ** và quy tắc thể loại ở tab **Prompt**.
 
 ### Bước 3: Khởi động nguội cho hội thoại dài có sẵn
-Khi chuyển sang hội thoại đã có hàng trăm tầng, extension sẽ không tự ý chạy lô tốn phí; bàn làm việc sẽ nhắc mở **Hướng dẫn khởi động nguội cho hội thoại có sẵn**. Hướng dẫn có thể tự quét thẻ tóm tắt bản cũ làm đầu mối kiểm tra chỉ đọc, và quét trước các thực thể ứng viên. Xác nhận khoảng tầng và độ dài mỗi lô xong là chạy theo lô có điểm dừng, hỗ trợ tạm dừng, tiếp tục, giữ màn hình sáng và tự khôi phục khi quay lại tiền cảnh. Chạy hết xong, nên vào **Tổng quan & Điều phối** chạy một lần **Làm mới tổng hợp chân dung nhân vật**, và trong **Kho tri thức Wiki** đặt nhân vật chính thường trực ở cấp Nhân vật cốt lõi.
+Khi chuyển sang hội thoại đã có hàng trăm tầng, extension sẽ không tự ý chạy lô tốn phí; bàn làm việc sẽ nhắc mở **Hướng dẫn khởi động nguội cho hội thoại có sẵn**. Hướng dẫn có thể tự quét thẻ tóm tắt bản cũ làm đầu mối kiểm tra chỉ đọc, và quét trước các thực thể ứng viên. Xác nhận khoảng tầng và độ dài mỗi lô xong là chạy theo lô có điểm dừng, hỗ trợ tạm dừng, tiếp tục, giữ màn hình sáng và tự khôi phục khi quay lại tiền cảnh. Chạy hết xong, nên vào tab **Tổng quan** chạy một lần **Làm mới tổng hợp chân dung nhân vật**, và trong tab **Kho Wiki** đặt nhân vật chính thường trực ở cấp Nhân vật cốt lõi.
 
 ---
 
@@ -71,13 +71,13 @@ Khi chuyển sang hội thoại đã có hàng trăm tầng, extension sẽ khô
 
 | Tab | Chức năng chính |
 | :--- | :--- |
-| Tổng quan & Điều phối | Nhật ký chạy thời gian thực, chế độ tự động/thủ công/đóng băng, biên soạn theo khoảng, công tắc tự ẩn tầng và khôi phục, làm mới chân dung nhân vật, lưu trữ trọn quyển |
-| Kho tri thức Wiki | Truy xuất phân loại toàn kho, sửa hai chế độ form thẻ và mã nguồn, phân cấp độ quan trọng nhân vật, khóa cả trang và khóa mục, gập danh sách sự thật dài |
-| Kết nối API | Quản lý nhiều Profile, kéo model, kiểm tra kết nối, lùi khi bị giới hạn 429 và proxy backend của Tavern |
-| Prompt & Ràng buộc | Ba preset độ chi tiết, quy tắc thể loại, kỷ luật biên soạn tùy chỉnh, thẻ làm sạch nội dung, danh sách đen người qua đường và ánh xạ tên chính – biệt danh |
-| Tiêm & Kính soi | Chế độ GM và POV, cửa sổ bậc thang và thanh trượt ngân sách, ngân sách phân cấp nhân vật, mô phỏng truy xuất và xem lần tiêm thật của lượt trước |
-| Chờ duyệt & Cỗ máy thời gian | Duyệt tuần tự Diff đỏ xanh rủi ro cao, khám toàn kho một chạm và chuyển cho Trợ lý bảo trì, quay lui phiên bản, GC khối mồ côi, trao đổi gói nén Obsidian |
-| Trợ lý bảo trì | Tra lỗi và sửa dạng hội thoại, đọc trang dài theo phân trang, tìm trong trang, tra tầng gốc và ghi theo quyền |
+| Tổng quan | Nhật ký chạy thời gian thực, chế độ tự động/thủ công/đóng băng, biên soạn theo khoảng, công tắc tự ẩn tầng và khôi phục, làm mới chân dung nhân vật, lưu trữ trọn quyển |
+| Kho Wiki | Truy xuất phân loại toàn kho, sửa hai chế độ form thẻ và mã nguồn, phân cấp độ quan trọng nhân vật, khóa cả trang và khóa mục, gập danh sách sự thật dài |
+| API | Quản lý nhiều Profile, kéo model, kiểm tra kết nối, lùi khi bị giới hạn 429 và proxy backend của Tavern |
+| Prompt | Chế độ viết Gọn / Đầy đủ, quy tắc thể loại, kỷ luật biên soạn tùy chỉnh, thẻ làm sạch nội dung, danh sách đen người qua đường và ánh xạ tên chính – biệt danh |
+| Tiêm & Soi | Chế độ GM và POV, cửa sổ bậc thang, số trang topK, phân cấp nhân vật theo số sự thật, mô phỏng truy xuất và xem lần tiêm thật của lượt trước |
+| Duyệt & Lịch sử | Duyệt tuần tự Diff đỏ xanh rủi ro cao, khám toàn kho một chạm và chuyển cho Trợ lý bảo trì, quay lui phiên bản, GC khối mồ côi, trao đổi gói nén Obsidian |
+| Trợ lý | Tra lỗi và sửa dạng hội thoại, đọc trang dài theo phân trang, tìm trong trang, tra tầng gốc và ghi theo quyền |
 
 ---
 

@@ -3,13 +3,14 @@
 const CLOSE_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"/></svg>`;
 
 export const TAB_DEFS = [
-    { id: 'runner', label: 'Tổng quan & Điều phối' },
-    { id: 'wiki', label: 'Kho tri thức Wiki' },
-    { id: 'api', label: 'Kết nối API' },
-    { id: 'prompts', label: 'Prompt & Ràng buộc' },
-    { id: 'injection', label: 'Tiêm & Kính soi' },
-    { id: 'review', label: 'Chờ duyệt & Cỗ máy thời gian' },
-    { id: 'agent', label: 'Trợ lý bảo trì' }
+    // label ngắn để thanh tab không tràn (tiếng Việt dài hơn bản Trung); title là tên đầy đủ hiện khi rê chuột
+    { id: 'runner', label: 'Tổng quan', title: 'Tổng quan & Điều phối' },
+    { id: 'wiki', label: 'Kho Wiki', title: 'Kho tri thức Wiki' },
+    { id: 'api', label: 'API', title: 'Kết nối API' },
+    { id: 'prompts', label: 'Prompt', title: 'Prompt & Ràng buộc' },
+    { id: 'injection', label: 'Tiêm & Soi', title: 'Tiêm & Kính soi' },
+    { id: 'review', label: 'Duyệt & Lịch sử', title: 'Chờ duyệt & Cỗ máy thời gian' },
+    { id: 'agent', label: 'Trợ lý', title: 'Trợ lý bảo trì' }
 ];
 
 export function showToast(message, tone = 'default') {
@@ -133,6 +134,7 @@ export class WorkspaceDialog {
 
             const labelSpan = document.createElement('span');
             labelSpan.textContent = def.label;
+            if (def.title) tab.title = def.title;
             tab.appendChild(labelSpan);
 
             if (def.id === 'review') {
@@ -227,6 +229,9 @@ export class WorkspaceDialog {
             if (selected) btn.setAttribute('focusgroupstart', '');
             else btn.removeAttribute('focusgroupstart');
             if (selected && focus) btn.focus();
+            if (selected && typeof btn.scrollIntoView === 'function') {
+                btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
         }
 
         for (const [id, panel] of this.tabPanels.entries()) {

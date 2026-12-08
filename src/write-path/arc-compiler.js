@@ -8,15 +8,15 @@
 // - Khoảng đã lưu trữ thì bỏ qua (xét theo khoảng trong tên file trang arc); muốn biên soạn lại một quyển thì xóa trang arc tương ứng rồi chạy lại là được.
 // - Lưu trữ là một commit độc lập (xem CompileJobQueue.runArcCompilationPass), sai thì khôi phục riêng, không hại thân văn.
 
-import { DEFAULT_PROMPTS} from '../config/defaults.js';
+import { DEFAULT_PROMPTS, resolveExtractDetailPreset } from '../config/defaults.js';
 import { parsePageMarkdown, serializePageMarkdown, formatSectionBullets} from '../engine/markdown-ast.js';
 import { padFloor} from './extractor.js';
 
 export const ARC_DIR = 'wiki/arcs';
 export const EPISODE_DIR = 'wiki/episodes';
 export const ARC_DEFAULT_EPISODES_PER_VOLUME = 8;
-// Giới hạn tóm tắt mỗi màn đưa cho model lưu trữ (ký tự): 8 màn × 800 chữ ≈ 6.4k chữ, chừa đủ dư địa cho prompt.
-export const ARC_EPISODE_TEXT_BUDGET = 800;
+// Giới hạn tóm tắt mỗi màn đưa cho model lưu trữ (ký tự). Infinity = không cắt, giữ trọn tóm tắt màn (bản gốc cắt ở 800 chữ Hán).
+export const ARC_EPISODE_TEXT_BUDGET = Infinity;
 
 export function makeArcRelPath(startFloor, endFloor) {
 return `${ARC_DIR}/arc-${padFloor(startFloor)}-${padFloor(endFloor)}.md`;
@@ -45,7 +45,7 @@ return parseRangeFromPath(relPath, ARC_DIR, 'arc');
 }
 
 // Liệt kê mọi trang tóm tắt màn từ filesMap (relPath -> markdown), sắp theo tầng bắt đầu tăng dần.
-// Thân tóm tắt lấy tiểu mục "Tóm tắt cốt truyện khách quan"; không có tiểu mục đó thì lùi về 800 chữ đầu của thân văn cả trang sau khi bỏ frontmatter.
+// Thân tóm tắt lấy tiểu mục "Tóm tắt cốt truyện khách quan"; không có tiểu mục đó thì lùi về ARC_EPISODE_TEXT_BUDGET ký tự đầu của thân văn cả trang sau khi bỏ frontmatter.
 export function listEpisodePages(files) {
 const out = [];
 for (const [relPath, markdown] of Object.entries(files || {})) {
@@ -130,7 +130,9 @@ const userContent = tpl
 .replaceAll('{{custom_rules}}', customRules)
 .replaceAll('{{arc_range}}', rangeText)
 .replaceAll('{{episodes_text}}', episodesText);
-return [{ role: 'user', content: userContent}];
+// Chế độ viết Gọn / Đầy đủ luôn nối vào cuối, kể cả khi người dùng tự sửa mẫu
+const mode = resolveExtractDetailPreset(settings);
+return [{ role: 'user', content: `${userContent}\n\nChế độ viết: ${mode.label}, ${mode.arcLength}.\n${mode.styleRule}`}];
 }
 
 // Làm sạch văn trả về của model lưu trữ: bỏ đoạn suy luận <think> và rào ```, lấy thân văn.
@@ -153,7 +155,7 @@ return serializePageMarkdown({
 frontmatter: {
 title,
 category: 'arc',
-summary: cleanSummary.replace(/\s+/g, ' ').slice(0, 100),
+summary: cleanSummary.replace(/\s+/g, ' ').slice(0, 250),
 tags: ['arc'],
 first_floor: startFloor,
 updated_through: endFloor,

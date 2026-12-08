@@ -11,6 +11,7 @@
 // - Tuyệt không xóa sửa ## Sự thật đã biết, ## Bí mật, ## Ranh giới nhận thức, ## Ghi chép phi sự thật và *-archive.md;
 // - Tuân thủ nghiêm khóa cả trang (locked) và khóa tiểu mục (locked_sections);
 // - Do CompileJobQueue.runProfileSynthesisPass ghi vào kho bằng một commit độc lập (source: 'profile-sync'), có thể khôi phục bất cứ lúc nào.
+import { resolveExtractDetailPreset } from '../config/defaults.js';
 
 import {
     ensureSection,
@@ -308,7 +309,8 @@ export function buildSynthesisMessages(ctx, settings = null) {
             ? `## Phục bút chưa thu hồi liên quan tới [${ctx.title}]\n${ctx.relatedLoops.map((x) => `- ${x}`).join('\n')}`
             : '',
         `## Sự thật đã biết theo trình tự thời gian (${ctx.sampledFacts.length}/${ctx.totalFacts} mục)\n${ctx.sampledFacts.map((f) => `- ${f.text}`).join('\n') || 'Chưa có sự thật nào'}`,
-        `Dựa trên toàn bộ căn cứ tính tới F${ctx.maxFloor}, xuất một đối tượng JSON hợp lệ duy nhất.`
+        `Dựa trên toàn bộ căn cứ tính tới F${ctx.maxFloor}, xuất một đối tượng JSON hợp lệ duy nhất.`,
+        (() => { const m = resolveExtractDetailPreset(settings); return `Chế độ viết: ${m.label}. ${m.styleRule}${m.synthHint ? ` ${m.synthHint}` : ''}`; })()
     ].filter(Boolean);
 
     return [
@@ -324,7 +326,7 @@ export function parseSynthesisResult(rawText, fallbackMaxFloor = 0) {
     }
     const rawStatus = String(obj.status || 'alive').trim().toLowerCase();
     const status = VALID_ENTITY_STATUSES.has(rawStatus) ? rawStatus : 'alive';
-    const summary = String(obj.summary || '').trim().slice(0, 80);
+    const summary = String(obj.summary || '').trim().slice(0, 200);
 
     const core_profile = Array.isArray(obj.core_profile)
         ? obj.core_profile.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 8)

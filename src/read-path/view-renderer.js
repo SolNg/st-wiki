@@ -65,9 +65,9 @@ export function parseActiveCastFromState(stateMarkdown) {
 }
 
 export const DEFAULT_TIER_BUDGETS = Object.freeze({
-    core: { label: 'Nhân vật cốt lõi', tokenBudget: 3500, maxFacts: 15, foldFacts: 36 },
-    major: { label: 'Nhân vật chủ yếu', tokenBudget: 1600, maxFacts: 8, foldFacts: 20 },
-    minor: { label: 'Vai phụ', tokenBudget: 600, maxFacts: 4, foldFacts: 10 }
+    core: { label: 'Nhân vật cốt lõi', maxFacts: 15, foldFacts: 36 },
+    major: { label: 'Nhân vật chủ yếu', maxFacts: 8, foldFacts: 20 },
+    minor: { label: 'Vai phụ', maxFacts: 4, foldFacts: 10 }
 });
 
 export function resolveCharacterTierConfig(rawTier, characterTiers = null, fallbackMaxFacts = 8) {
@@ -79,7 +79,6 @@ export function resolveCharacterTierConfig(rawTier, characterTiers = null, fallb
     return {
         tier: key,
         label: custom.label || def.label,
-        tokenBudget: Math.max(150, Number(custom.tokenBudget ?? def.tokenBudget)),
         maxFacts: Math.max(1, Number(custom.maxFacts ?? (key === 'major' ? fallbackMaxFacts : def.maxFacts))),
         foldFacts: Math.max(6, Number(custom.foldFacts ?? def.foldFacts))
     };
@@ -94,7 +93,7 @@ export function stripCiteSuffix(bullet) {
 export function normalizeFactDedupKey(bullet) {
     const clean = stripCiteSuffix(bullet).replace(/\s+/g, '').trim();
     if (!clean) return '';
-    return clean.slice(0, 48);
+    return clean.slice(0, 120);
 }
 
 const QUERY_STOP_GRAMS = new Set([
@@ -301,7 +300,7 @@ export function selectFactsForInjection(bullets, {
     // Loại trừ tên chính/biệt danh của chính mình, tránh việc trang nhân vật hiện tại tự nhắc tên mình tần suất cao làm loãng từ khóa chủ đề thực sự
     const primaryQuery = String(userQuery || factQuery || '').trim();
     const contextOnlyQuery = userQuery && factQuery && factQuery !== userQuery
-        ? String(factQuery).slice(0, 400)
+        ? String(factQuery).slice(0, 1000)
         : '';
     const primaryTerms = extractWeightedTerms(primaryQuery, { maxTerms: 240, excludeTerms: selfSet });
     const contextTerms = contextOnlyQuery
@@ -484,17 +483,13 @@ export function renderPageForInjection(markdown, {
     factQuery = '',
     focusNames = [],
     archiveMarkdown = '',
-    excludeFactKeys = null,
-    tokenBudgetOverride = 0
+    excludeFactKeys = null
 } = {}) {
     const parsed = parsePageMarkdown(markdown);
     const fm = parsed.frontmatter;
     const isChar = fm.category === 'character';
     const tierCfg = isChar ? resolveCharacterTierConfig(fm.tier, characterTiers, maxFactsPerCharacter) : null;
     const effectiveMaxFacts = tierCfg ? tierCfg.maxFacts : maxFactsPerCharacter;
-    const effectiveTokenBudget = tierCfg
-        ? Math.max(tierCfg.tokenBudget, Number(tokenBudgetOverride) || 0)
-        : (Number(tokenBudgetOverride) || 0);
 
     let archiveBullets = [];
     if (isChar && archiveMarkdown) {
@@ -585,12 +580,9 @@ export function renderPageForInjection(markdown, {
         outLines.push(stripCiteSuffix(body));
     }
 
-    let rendered = outLines.join('\n').trim();
-    // Trang nhân vật áp nghiêm ngặt ngân sách Token đơn trang riêng của cấp quan trọng tương ứng (khi truy vấn hồi cố có gọi tên thì bên gọi được nới linh hoạt)
-    if (effectiveTokenBudget > 0 && estimateTokens(rendered) > effectiveTokenBudget) {
-        rendered = truncateByTokens(rendered, effectiveTokenBudget);
-    }
-    return rendered;
+    // Không cắt theo trần Token: lượng tiêm chỉ do số sự thật chọn lọc (maxFacts) và số trang topK quyết định,
+    // tránh việc tiếng Việt tốn token hơn chữ Hán khiến trang bị cắt cụt giữa chừng.
+    return outLines.join('\n').trim();
 }
 
 export function assembleInjectionBlocks({
@@ -599,8 +591,6 @@ export function assembleInjectionBlocks({
     recalledEntries = [],
     injectionSettings
 }) {
-    const pinnedBudget = Number(injectionSettings?.pinnedBudget ?? 3500);
-    const recallBudget = Number(injectionSettings?.recallBudget ?? 4000);
     const tag = String(injectionSettings?.wrapperTag || 'memory_archive').replace(/[^a-zA-Z0-9_-]/g, '') || 'memory_archive';
     const instruction = String(injectionSettings?.wrapperInstruction || '').trim();
 
@@ -614,32 +604,19 @@ export function assembleInjectionBlocks({
     }
     const pinnedRaw = pinnedParts.join('\n\n');
     const pinnedText = pinnedRaw
-        ? `<${tag}_pinned>\n${truncateByTokens(pinnedRaw, pinnedBudget)}\n</${tag}_pinned>`
+        ? `<${tag}_pinned>\n${pinnedRaw}\n</${tag}_pinned>`
         : '';
     const pinnedTokens = estimateTokens(pinnedText);
 
-    // 2. Khối gọi lại động (cắt theo ngân sách)
+    // 2. Khối gọi lại động (không trần token: tiêm trọn mọi trang đã chọn, số trang do topK giới hạn)
     const includedEntries = [];
-    let usedRecallTokens = estimateTokens(instruction) + 24;
     const recallBodyParts = [];
 
     for (const entry of recalledEntries) {
         const rendered = entry.renderedText;
         if (!rendered) continue;
-        const tok = estimateTokens(rendered);
-        if (usedRecallTokens + tok > recallBudget) {
-            const remaining = recallBudget - usedRecallTokens;
-            if (remaining >= 120) {
-                const clipped = truncateByTokens(rendered, remaining);
-                recallBodyParts.push(clipped);
-                includedEntries.push({ ...entry, tokens: estimateTokens(clipped), truncated: true });
-                usedRecallTokens += estimateTokens(clipped);
-            }
-            break;
-        }
         recallBodyParts.push(rendered);
-        includedEntries.push({ ...entry, tokens: tok, truncated: false });
-        usedRecallTokens += tok;
+        includedEntries.push({ ...entry, tokens: estimateTokens(rendered), truncated: false });
     }
 
     const recallText = recallBodyParts.length > 0

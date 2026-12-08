@@ -281,13 +281,20 @@ dialog.wc-workspace::backdrop {
     border-bottom: 1px solid var(--wc-border);
     background: var(--wc-surface);
     overflow-x: auto;
-    scrollbar-width: none;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--wc-border) transparent;
     touch-action: pan-x;
     flex-shrink: 0;
 }
 
 .wc-tablist::-webkit-scrollbar {
-    display: none;
+    height: 4px;
+}
+
+.wc-tablist::-webkit-scrollbar-thumb {
+    background: var(--wc-border);
+    border-radius: 2px;
 }
 
 .wc-tab {
@@ -296,7 +303,7 @@ dialog.wc-workspace::backdrop {
     align-items: center;
     gap: 6px;
     min-height: 44px;
-    padding: 0 14px;
+    padding: 0 12px;
     border: none;
     background: transparent;
     color: var(--wc-ink-muted);
@@ -1394,9 +1401,10 @@ dialog.wc-workspace .wc-agent-sess-select {
 dialog.wc-workspace .wc-agent-perm-select {
     width: auto !important;
     min-width: 96px !important;
-    max-width: 132px !important;
+    max-width: 220px !important; /* nhãn tiếng Việt dài hơn bản Trung ("Hỏi trước khi sửa") */
     min-height: 36px;
-    padding: 4px 10px;
+    padding: 4px 28px 4px 10px;
+    white-space: nowrap;
     font-size: 13px;
 }
 

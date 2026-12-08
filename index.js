@@ -353,7 +353,7 @@ export async function bootstrapWikiCoreApp({
                 const msgs = getMessages();
                 const shift = detectFloorShift(msgs, head?.boundaryAnchor, compiledThrough);
                 if (shift.shifted) {
-                    const hint = `Phát hiện có thể đã xóa tầng cũ đã biên soạn (${shift.reason}), nên biên soạn lại khoảng bị ảnh hưởng ở "Tổng quan & Điều phối" hoặc vào Cỗ máy thời gian để khôi phục.`;
+                    const hint = `Phát hiện có thể đã xóa tầng cũ đã biên soạn (${shift.reason}), nên biên soạn lại khoảng bị ảnh hưởng ở tab "Tổng quan" hoặc vào Cỗ máy thời gian để khôi phục.`;
                     jobQueue._pushLog(`⚠ ${hint}`);
                     showToast(hint, 'warn');
                 }

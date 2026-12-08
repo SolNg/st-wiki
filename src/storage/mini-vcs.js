@@ -369,7 +369,7 @@ export class MiniVCS {
         const vaultId = generateId('vault');
         const safeChar = String(characterName || 'Nhân vật').trim() || 'Nhân vật';
         const safeUser = String(userName || 'Nhân vật chính').trim() || 'Nhân vật chính';
-        const shortDesc = String(characterDescription || '').trim().slice(0, 600);
+        const shortDesc = String(characterDescription || '').trim().slice(0, 1500);
 
         const canonMd = serializePageMarkdown({
             frontmatter: {
@@ -443,7 +443,7 @@ export class MiniVCS {
 
         const charMd = createCharacterTemplate({
             title: safeChar,
-            summary: shortDesc ? shortDesc.split('\n')[0].slice(0, 80) : `${safeChar} - hồ sơ nhân vật ban đầu`,
+            summary: shortDesc ? shortDesc.split('\n')[0].slice(0, 200) : `${safeChar} - hồ sơ nhân vật ban đầu`,
             status: 'alive',
             tier: 'core',
             firstFloor: 0,

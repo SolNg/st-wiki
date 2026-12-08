@@ -96,4 +96,6 @@ Khóa lạ dài hơn 3 từ (hoặc hơn 6 chữ Hán), hay có dấu `/`, sẽ 
 
 ## 7. Tên các tab
 
-Tổng quan & Điều phối · Kho tri thức Wiki · Kết nối API · Prompt & Ràng buộc · Tiêm & Kính soi · Chờ duyệt & Cỗ máy thời gian · Trợ lý bảo trì
+Tổng quan · Kho Wiki · API · Prompt · Tiêm & Soi · Duyệt & Lịch sử · Trợ lý
+
+(Rê chuột lên tab để thấy tên đầy đủ: Tổng quan & Điều phối · Kho tri thức Wiki · Kết nối API · Prompt & Ràng buộc · Tiêm & Kính soi · Chờ duyệt & Cỗ máy thời gian · Trợ lý bảo trì.)

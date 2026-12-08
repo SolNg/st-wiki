@@ -1,6 +1,6 @@
 // Tab 4: Prompt và quy tắc ràng buộc (một chạm điền preset thể loại, ràng buộc biên soạn tự định nghĩa, trình sửa Prompt theo giai đoạn + rào JSON Schema chỉ-đọc, danh sách đen và bảng ánh xạ tên chính bắt buộc)
 
-import { DEFAULT_PROMPTS, DEFAULT_STRIP_TAGS, EXTRACT_DETAIL_PRESETS, GENRE_PRESETS, LOCKED_EXTRACTION_SCHEMA } from '../config/defaults.js';
+import { DEFAULT_PROMPTS, DEFAULT_STRIP_TAGS, EXTRACT_DETAIL_PRESETS, GENRE_PRESETS, LOCKED_EXTRACTION_SCHEMA, resolveExtractDetailPreset } from '../config/defaults.js';
 import { showToast } from './workspace-dialog.js';
 
 function esc(s) {
@@ -71,12 +71,12 @@ export function createPromptsTab(app) {
         detailSec.className = 'wc-section';
         detailSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">Preset độ chi tiết trích xuất (sự thật viết kỹ tới đâu)</h3>
+                <h3 class="wc-section-title">Chế độ viết khi tổng hợp (Gọn / Đầy đủ)</h3>
             </div>
-            <div class="wc-muted" style="margin-bottom:8px;">Quyết định mỗi lô sự kiện được viết chi tiết tới mức nào. Muốn cá nhân hóa thêm: "Kỷ luật biên soạn riêng cho ván này" ở trên và các mẫu theo giai đoạn bên dưới vẫn sửa tự do được, sẽ có hiệu lực cùng mức đã chọn.</div>
+            <div class="wc-muted" style="margin-bottom:8px;">Áp dụng cho mọi bước tổng hợp: trích xuất lô, tổng hợp chân dung nhân vật và tóm tắt trọn quyển. Ký ức chèn vào chat không bị cắt theo token, nên muốn tiết kiệm token thì chọn Gọn. Muốn cá nhân hóa thêm: "Kỷ luật biên soạn riêng cho ván này" ở trên và các mẫu theo giai đoạn bên dưới vẫn sửa tự do được, sẽ có hiệu lực cùng mức đã chọn.</div>
             ${Object.values(EXTRACT_DETAIL_PRESETS).map((d) => `
                 <label class="wc-row" style="align-items:flex-start;gap:8px;padding:6px 0;cursor:pointer;">
-                    <input type="radio" name="wc-detail-preset" value="${d.id}" ${(p.detailPreset || 'telegraph') === d.id ? 'checked' : ''} style="width:18px;height:18px;margin-top:2px;" />
+                    <input type="radio" name="wc-detail-preset" value="${d.id}" ${resolveExtractDetailPreset(settings).id === d.id ? 'checked' : ''} style="width:18px;height:18px;margin-top:2px;" />
                     <span><strong>${esc(d.label)}</strong><br /><span class="wc-muted">${esc(d.desc)}</span></span>
                 </label>
             `).join('')}
@@ -84,7 +84,7 @@ export function createPromptsTab(app) {
         detailSec.querySelectorAll('[name="wc-detail-preset"]').forEach((radio) => {
             radio.addEventListener('change', async () => {
                 await app.settingsStore.setPath('prompts.detailPreset', radio.value);
-                showToast(`Đã chuyển mức chi tiết: ${EXTRACT_DETAIL_PRESETS[radio.value]?.label || radio.value} (có hiệu lực từ lô tiếp theo)`);
+                showToast(`Đã chuyển chế độ viết: ${EXTRACT_DETAIL_PRESETS[radio.value]?.label || radio.value} (có hiệu lực từ lần tổng hợp tiếp theo)`);
             });
         });
         container.appendChild(detailSec);

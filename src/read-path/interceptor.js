@@ -158,7 +158,6 @@ export class ReadPipeline {
                     category: pageMeta.category,
                     charTier: charTierCfg?.tier || '',
                     charTierLabel: charTierCfg?.label || '',
-                    charTokenBudget: charTierCfg?.tokenBudget || 0,
                     charTierRank: charTierCfg ? (TIER_RANK[charTierCfg.tier] ?? 1) : 1,
                     priorityTier: tier,
                     reasons: [reason],
@@ -239,18 +238,12 @@ export class ReadPipeline {
         // Tập khử trùng sự thật liên thẻ nhân vật: khi cùng lúc gọi lại nhiều nhân vật đồng hành, cùng một sự thật chỉ tiêm một lần vào thẻ nhân vật đầu tiên,
         // các nhân vật sau tự động để suất maxFacts cho sự kiện riêng của mình, tránh tiêu tốn Token lặp lại.
         const injectedFactKeys = new Set();
-        const recallBudgetTotal = Math.max(1000, Number(inj.recallBudget ?? 6000));
         const recalledEntries = ordered.map((cand) => {
             const rawMd = files[cand.relPath] || '';
             const archiveRel = cand.category === 'character' && cand.relPath.endsWith('.md')
                 ? cand.relPath.replace(/\.md$/, '-archive.md')
                 : '';
             const archiveMd = archiveRel ? (files[archiveRel] || '') : '';
-            // Nhân vật được chính miệng gọi tên lượt này khi kích hoạt câu hỏi kiểm kê/hồi cố lịch sử thì nới linh hoạt ngân sách đơn trang (trần không quá 70% tổng ngân sách gọi lại), tránh các mục lịch sử vớt kỹ càng bị chặt đôi
-            const isDirectFocus = directHitIds.has(cand.pageId);
-            const tokenBudgetOverride = (cand.category === 'character' && isDirectFocus && retrospectiveQuery)
-                ? Math.min(Math.round(recallBudgetTotal * 0.7), Math.max(cand.charTokenBudget || 1600, 4200))
-                : 0;
             const renderedText = renderPageForInjection(rawMd, {
                 secretMode: inj.secretMode || 'gm',
                 maxFactsPerCharacter: Number(inj.maxFactsPerCharacter ?? 8),
@@ -260,8 +253,7 @@ export class ReadPipeline {
                 factQuery: combinedQuery,
                 focusNames,
                 archiveMarkdown: archiveMd,
-                excludeFactKeys: injectedFactKeys,
-                tokenBudgetOverride
+                excludeFactKeys: injectedFactKeys
             });
             return {
                 ...cand,

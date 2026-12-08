@@ -576,7 +576,7 @@ export class CompileJobQueue {
             floorRange: [startFloor, endFloor],
             compiledThrough,
             source,
-            summary: `${batchId}: ${(changeset.episode_summary || 'Biên soạn tăng dần và nhập kho').slice(0, 70)}`,
+            summary: `${batchId}: ${(changeset.episode_summary || 'Biên soạn tăng dần và nhập kho').slice(0, 160)}`,
             changeset,
             boundaryAnchor,
             stagingVault: staging,
@@ -668,7 +668,7 @@ export class CompileJobQueue {
             floorRange: rev.floorRange,
             compiledThrough: nextCompiled,
             source: rev.source || 'auto',
-            summary: `[Đã duyệt] ${rev.batchId}: ${(rev.changeset?.episode_summary || 'Người duyệt nhập kho').slice(0, 64)}`,
+            summary: `[Đã duyệt] ${rev.batchId}: ${(rev.changeset?.episode_summary || 'Người duyệt nhập kho').slice(0, 150)}`,
             changeset: rev.changeset,
             boundaryAnchor,
             activate: true
@@ -797,7 +797,7 @@ export class CompileJobQueue {
             floorRange: [0, Number(head.compiledThrough || 0)],
             compiledThrough: Number(head.compiledThrough || 0),
             source: 'compaction',
-            summary: `Chỉnh lý ngân sách: ${report.map((r) => `${r.title} chuyển lưu trữ ${r.moved} mục`).join('; ').slice(0, 64)}`,
+            summary: `Chỉnh lý ngân sách: ${report.map((r) => `${r.title} chuyển lưu trữ ${r.moved} mục`).join('; ').slice(0, 150)}`,
             activate: true
         });
         if (typeof this._onCommitPersisted === 'function') {

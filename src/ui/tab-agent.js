@@ -153,7 +153,7 @@ export function createAgentTab(app) {
     async function callModel(messages) {
         const settings = app.settingsStore.get();
         const profile = app.settingsStore.getProfileForTask('polish') || app.settingsStore.getProfileForTask('extract');
-        if (!profile) throw new Error('Chưa cấu hình API model phụ (vào tab "Kết nối API" để cấu hình)');
+        if (!profile) throw new Error('Chưa cấu hình API model phụ (vào tab "API" để cấu hình)');
         const apiKey = await app.settingsStore.getApiKey(profile.id);
         return chatCompletion({
             profile,

@@ -44,7 +44,7 @@ function escapeRegExp(s) {
 }
 
 // Làm sạch các thẻ đóng tự định nghĩa trong một tầng RP của Tavern (vd. <think_nya>, <UpdateVariable>, <comment>), <style>/<script> và thẻ HTML thừa
-export function sanitizeRpMessageForCompile(rawText, { maxCharsPerFloor = 3600, stripTags = DEFAULT_STRIP_TAGS } = {}) {
+export function sanitizeRpMessageForCompile(rawText, { maxCharsPerFloor = 0, stripTags = DEFAULT_STRIP_TAGS } = {}) {
     let s = String(rawText || '');
     // 1. Luôn bóc bảng style, script và chú thích HTML
     s = s.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
@@ -73,7 +73,8 @@ export function sanitizeRpMessageForCompile(rawText, { maxCharsPerFloor = 3600, 
 
     // 4. Dọn khoảng trắng và dòng trống thừa
     s = s.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-    if (s.length > maxCharsPerFloor) {
+    // maxCharsPerFloor = 0 (mặc định) nghĩa là không cắt: giữ trọn nguyên văn tầng cho model phụ, tránh mất nội dung
+    if (maxCharsPerFloor > 0 && s.length > maxCharsPerFloor) {
         const head = Math.floor(maxCharsPerFloor * 0.65);
         const tail = maxCharsPerFloor - head;
         s = `${s.slice(0, head)}\n… (tầng này quá dài, đã tự lược bỏ phần trình bày thừa ở giữa) …\n${s.slice(-tail)}`;
@@ -160,7 +161,7 @@ export function buildExtractionMessages({ rawBatch, batchId, entityIndex, settin
         .replaceAll('{{entity_index}}', entityIndex)
         .replaceAll('{{batch_id}}', batchId)
         .replaceAll('{{raw_batch}}', rawBatch) +
-        `\n\nChỉ xuất một đối tượng JSON hợp lệ duy nhất, không kèm giải thích và rào code. Toàn bộ nội dung văn bản (summary, value, text, detail…) viết bằng tiếng Việt; tên riêng giữ đúng như trong nguyên văn và bảng thực thể. Mức chi tiết: ${detailPreset.label}. ${detailPreset.tailInstruction}`;
+        `\n\nChỉ xuất một đối tượng JSON hợp lệ duy nhất, không kèm giải thích và rào code. Toàn bộ nội dung văn bản (summary, value, text, detail…) viết bằng tiếng Việt; tên riêng giữ đúng như trong nguyên văn và bảng thực thể. Chế độ viết: ${detailPreset.label}. ${detailPreset.tailInstruction}\n${detailPreset.styleRule}`;
 
     const systemContent = [
         'Chỉ trả về một đối tượng JSON hợp lệ duy nhất, không xuất văn bản giải thích, quá trình suy nghĩ hay rào code thừa.',

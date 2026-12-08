@@ -15,7 +15,7 @@ function buildAgentsGuide(vaultMeta = {}) {
         '- `wiki/{characters,locations,factions,items,lore,episodes,arcs}/`: mục từ thực thể và cốt truyện, hỗ trợ `[[liên kết hai chiều]]`.',
         '- Thêm `<!-- locked -->` sau tiêu đề tiểu mục hoặc thêm `locked: true` trong Frontmatter để chặn AI chạy nền viết lại nội dung đó.',
         '',
-        'Sửa xong thì đóng gói lại thành `.zip` rồi kéo vào bàn làm việc ST-WikiCore [Chờ duyệt & Cỗ máy thời gian -> Nhập Obsidian (.zip)] là tự đối chiếu và hợp nhất.'
+        'Sửa xong thì đóng gói lại thành `.zip` rồi kéo vào bàn làm việc ST-WikiCore [Duyệt & Lịch sử -> Nhập Obsidian (.zip)] là tự đối chiếu và hợp nhất.'
     ].join('\n');
 }
 

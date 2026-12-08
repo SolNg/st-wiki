@@ -502,7 +502,7 @@ export async function mergeChangeset({
         }
         const evSec = ensureSection(statePage, 'Sự kiện đang diễn ra');
         if (!isSectionLocked(statePage, 'Sự kiện đang diễn ra') && changeset.episode_summary) {
-            evSec.content = `- ${changeset.episode_summary.slice(0, 260)}`;
+            evSec.content = `- ${changeset.episode_summary}`;
         }
         statePage.frontmatter.updated_through = floorRange[1];
         addSourceIfMissing(statePage, rawRelPath);
@@ -546,7 +546,7 @@ export async function mergeChangeset({
         frontmatter: {
             title: `Tóm tắt màn ${epBatchId}`,
             category: 'episode',
-            summary: (changeset.episode_summary || `${epBatchId} - ghi chép cốt truyện`).slice(0, 100),
+            summary: (changeset.episode_summary || `${epBatchId} - ghi chép cốt truyện`).slice(0, 250),
             tags: ['episode'],
             first_floor: floorRange[0],
             updated_through: floorRange[1],

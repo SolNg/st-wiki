@@ -47,7 +47,7 @@ export const LOCKED_EXTRACTION_SCHEMA = `{
   "batch_id": "F0001-F0020",
   "story_time": { "start": "thời gian cốt truyện bắt đầu", "end": "thời gian cốt truyện kết thúc" },
   "locations": ["địa điểm 1"],
-  "episode_summary": "tóm tắt cốt truyện khách quan của màn này, 300-500 chữ",
+  "episode_summary": "tóm tắt cốt truyện khách quan của màn này, độ dài theo chế độ viết",
   "active_cast": ["nhân vật có mặt trong cảnh hiện tại khi lô này kết thúc"],
   "events": [
     {
@@ -73,32 +73,41 @@ export const LOCKED_EXTRACTION_SCHEMA = `{
   ]
 }`;
 
-// Preset độ chi tiết khi trích xuất: mức chi tiết chủ yếu do prompt quyết định, ở đây có sẵn ba mức (ngoài ra còn chỗ cho ràng buộc/mẫu tự định nghĩa).
-// Mức chỉ thay đổi chỉ thị "mỗi lô chọn bao nhiêu sự kiện, mỗi mục dài bao nhiêu, tóm tắt màn dài bao nhiêu", không động đến trường và enum của JSON Schema đã khóa.
+// Chế độ viết khi tổng hợp: chỉ hai mức Gọn / Đầy đủ. Chế độ quyết định độ dài lẫn văn phong của mọi bước tổng hợp
+// (trích xuất lô, tổng hợp chân dung nhân vật, tóm tắt lưu trữ trọn quyển); không động đến trường và enum của JSON Schema đã khóa.
+// Tiếng Việt tốn token hơn chữ Hán khá nhiều, nên chế độ Gọn ép văn phong ghi chú để bù lại, thay cho việc cắt theo trần token.
+export const COMPACT_STYLE_RULE = 'Văn phong GỌN (tiết kiệm token): viết kiểu ghi chú, câu rút gọn; lược hư từ không mang nghĩa (thì, là, mà, được, bị, những, các, của, rằng, việc, một cách) khi không gây mơ hồ; dùng ký hiệu → (dẫn tới/chuyển thành), + (và), / (hoặc); không rào đón, không bình luận, không lặp chủ ngữ. BẮT BUỘC giữ: đã/đang/sẽ/chưa/không/vẫn (thời điểm và phủ định), tên riêng, thuật ngữ Hán-Việt, con số, số tầng [Fxxx] và [[liên kết đôi]].';
+export const FULL_STYLE_RULE = 'Văn phong ĐẦY ĐỦ: văn xuôi tiếng Việt tự nhiên, rõ nghĩa, ưu tiên đủ chi tiết hơn tiết kiệm token; vẫn khách quan, không bình luận, không bịa.';
+
 export const EXTRACT_DETAIL_PRESETS = {
-    telegraph: {
-        id: 'telegraph',
-        label: 'Điện tín · Ngắn gọn',
-        desc: 'Mỗi mục một câu nói rõ ai làm gì, tiết kiệm token nhất, chạy lô nhanh nhất.',
-        tailInstruction: 'events chọn lọc 3–12 mục, mỗi mục trong 60 chữ, chỉ ghi hành động then chốt và kết quả. episode_summary 300–500 chữ.'
+    compact: {
+        id: 'compact',
+        label: 'Gọn · Tiết kiệm token',
+        desc: 'Viết kiểu ghi chú, lược hư từ, mỗi mục một ý then chốt. Ký ức chèn vào chat chính ngắn nhất, đỡ tốn token nhất.',
+        styleRule: COMPACT_STYLE_RULE,
+        tailInstruction: 'events chọn lọc 3–12 mục, mỗi mục ≤ 40 từ, chỉ ghi hành động then chốt + kết quả. episode_summary 200–350 từ.',
+        arcLength: 'độ dài 300–500 từ',
+        synthHint: 'Mỗi mục core_profile/current_state/relations/open_promises ≤ 25 từ.'
     },
-    rich: {
-        id: 'rich',
-        label: 'Tự sự · Hơi phong phú',
-        desc: 'Giữ hành động then chốt, vật phẩm quan trọng và câu thoại tiêu biểu, cân bằng giữa tốc độ và chi tiết.',
-        tailInstruction: 'events chọn lọc 5–16 mục, mỗi mục trong 120 chữ, giữ hành động then chốt, vật phẩm, thay đổi địa điểm và câu thoại tiêu biểu. episode_summary 500–800 chữ, viết rõ nguyên nhân, bước ngoặt và kết quả.'
-    },
-    detailed: {
-        id: 'detailed',
-        label: 'Chi tiết · Đầy đủ',
-        desc: 'Giữ tối đa nguyên văn lời thoại, thần thái ngữ khí và các tương tác nhỏ giữa nhân vật, sát nguyên văn nhất.',
-        tailInstruction: 'events chọn lọc 6–20 mục, mỗi mục không quá 200 chữ, giữ trọn nhân quả, lời thoại quan trọng, thần thái động tác và tương tác nhỏ giữa nhân vật. episode_summary 800–1200 chữ, thuật chi tiết theo trình tự thời gian.'
+    full: {
+        id: 'full',
+        label: 'Đầy đủ · Chi tiết',
+        desc: 'Văn xuôi tự nhiên, giữ nhân quả, vật phẩm, địa điểm, lời thoại quan trọng và tương tác nhỏ giữa nhân vật. Tốn token hơn nhưng sát nguyên văn nhất.',
+        styleRule: FULL_STYLE_RULE,
+        tailInstruction: 'events chọn lọc 5–20 mục, mỗi mục ≤ 150 từ, giữ nhân quả, vật phẩm, thay đổi địa điểm, lời thoại quan trọng và thần thái nhân vật. episode_summary 500–1000 từ, thuật theo trình tự thời gian, viết rõ nguyên nhân, bước ngoặt và kết quả.',
+        arcLength: 'độ dài 500–900 từ',
+        synthHint: ''
     }
 };
 
+// Tương thích cấu hình cũ (ba mức của bản gốc): điện tín → Gọn, tự sự/chi tiết → Đầy đủ
+const LEGACY_DETAIL_PRESET_ALIASES = { telegraph: 'compact', rich: 'full', detailed: 'full' };
+export const DEFAULT_DETAIL_PRESET = 'full';
+
 export function resolveExtractDetailPreset(settings) {
-    const id = settings?.prompts?.detailPreset;
-    return EXTRACT_DETAIL_PRESETS[id] || EXTRACT_DETAIL_PRESETS.telegraph;
+    const raw = settings?.prompts?.detailPreset;
+    const id = LEGACY_DETAIL_PRESET_ALIASES[raw] || raw;
+    return EXTRACT_DETAIL_PRESETS[id] || EXTRACT_DETAIL_PRESETS[DEFAULT_DETAIL_PRESET];
 }
 
 export const DEFAULT_STRIP_TAGS = [
@@ -152,7 +161,7 @@ export const DEFAULT_PROMPTS = {
 
     arc: [
         'Bạn là trợ lý chỉnh lý biên niên sử cho nhập vai trường thiên. Dựa trên tóm tắt nhiều màn dưới đây, chắt lọc một bản [Tóm tắt lưu trữ trọn quyển] có cấu trúc, gồm diễn tiến tuyến chính, bước ngoặt then chốt, thay đổi cục diện nhân vật và phục bút còn bỏ ngỏ.',
-        'Giữ các [[liên kết đôi thực thể]] then chốt và khoảng tầng, độ dài 500–800 chữ.',
+        'Giữ các [[liên kết đôi thực thể]] then chốt và khoảng tầng; độ dài và văn phong theo chế độ viết ghi ở cuối.',
         '',
         '[Ràng buộc biên soạn do người dùng tự định nghĩa]',
         '{{custom_rules}}',
@@ -210,7 +219,7 @@ export function createDefaultSettings() {
         // 4. Prompt và quy tắc ràng buộc
         prompts: {
             genrePreset: 'xianxia',
-            detailPreset: 'telegraph',
+            detailPreset: 'full',
             customRules: GENRE_PRESETS.xianxia.customRules,
             templates: {
                 extract: DEFAULT_PROMPTS.extract,
@@ -228,9 +237,7 @@ export function createDefaultSettings() {
             takeoverWindow: true,
             overlap: 4,
             historyCap: 28000,
-            pinnedBudget: 3500,
             topK: 5,
-            recallBudget: 6000,
             depth: 2,
             wrapperTag: 'memory_archive',
             wrapperInstruction: 'Dưới đây là hồ sơ ký ức khách quan và tham chiếu trạng thái hiện tại. Hãy tuân thủ nghiêm ngặt ranh giới nhận thức và các nhãn phi sự thật, tuyệt đối không nhắc lại nguyên các nhãn hồ sơ trong lời thoại nhân vật hay tiết lộ cơ mật mà nhân vật chưa biết.',
@@ -239,11 +246,11 @@ export function createDefaultSettings() {
             graphNeighborBoost: 0.20,
             maxFactsPerCharacter: 8,
             foldTokenThreshold: 3500,
-            // Ngân sách phân cấp ba bậc theo độ quan trọng của nhân vật (cốt lõi ngân sách cao / chủ yếu vừa / phụ thấp, tất cả đều tùy chỉnh được)
+            // Phân cấp ba bậc theo độ quan trọng của nhân vật: chỉ giới hạn số sự thật chọn lọc, không có trần token (tránh cắt cụt nội dung)
             characterTiers: {
-                core: { label: 'Nhân vật cốt lõi', tokenBudget: 3500, maxFacts: 15, foldFacts: 36 },
-                major: { label: 'Nhân vật chủ yếu', tokenBudget: 1600, maxFacts: 8, foldFacts: 20 },
-                minor: { label: 'Vai phụ', tokenBudget: 600, maxFacts: 4, foldFacts: 10 }
+                core: { label: 'Nhân vật cốt lõi', maxFacts: 15, foldFacts: 36 },
+                major: { label: 'Nhân vật chủ yếu', maxFacts: 8, foldFacts: 20 },
+                minor: { label: 'Vai phụ', maxFacts: 4, foldFacts: 10 }
             }
         },
 

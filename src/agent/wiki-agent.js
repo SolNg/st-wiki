@@ -7,8 +7,9 @@ import { parsePageMarkdown, serializePageMarkdown, isPageLocked } from '../engin
 
 export const AGENT_PERMISSIONS = Object.freeze(['readonly', 'ask', 'auto']);
 export const AGENT_MAX_TOOL_ROUNDS = 16;
-const TOOL_RESULT_BUDGET = 7000;
-const PAGE_READ_BUDGET = 7000;
+// Ngân sách theo ký tự: bản gốc 7000 chữ Hán; tiếng Việt cần ~2.3 lần ký tự cho cùng lượng nội dung
+const TOOL_RESULT_BUDGET = 16000;
+const PAGE_READ_BUDGET = 16000;
 
 export const AGENT_SYSTEM_PROMPT = `Bạn là trợ lý bảo trì Wiki của WikiCore, phụ trách kiểm tra và sửa Wiki ký ức dài hạn của SillyTavern.
 
@@ -156,7 +157,7 @@ async _readPage(args) {
         const sectionName = String(args.section || '').trim();
         const offset = Math.max(0, Math.floor(Number(args.offset) || 0));
 
-        // Đọc chính xác theo tiểu mục chỉ định (giải quyết vấn đề nửa sau của trang nhân vật quá dài bị ngân sách 7000 chữ cắt mất)
+        // Đọc chính xác theo tiểu mục chỉ định (giải quyết vấn đề nửa sau của trang nhân vật quá dài bị ngân sách PAGE_READ_BUDGET cắt mất)
         if (sectionName) {
             const parsed = parsePageMarkdown(content);
             const sec = parsed.sections.find((s) => s.heading === sectionName)
@@ -186,7 +187,7 @@ async _readPage(args) {
                 return `${s.heading}(${linesCount} mục/${len} chữ)`;
             });
             const header = `# ${page.title} (${page.relPath}, toàn văn tổng ${content.length} chữ)\nMục lục tiểu mục: ${tocLines.join(' | ') || 'không có'}\n\n`;
-            const bodyBudget = Math.max(2000, PAGE_READ_BUDGET - header.length);
+            const bodyBudget = Math.max(4000, PAGE_READ_BUDGET - header.length);
             const slice = content.slice(offset, offset + bodyBudget);
             const hasMore = offset + slice.length < content.length;
             const tailHint = hasMore

@@ -28,7 +28,7 @@ flowchart LR
     subgraph Doc["Đường đọc (mỗi lần gửi tin)"]
         Q[Tin nhắn mới] --> S[Gọi lại 4 tuyến]
         E -.-> S
-        S --> T[Chọn sự thật IDF + ngân sách]
+        S --> T[Chọn sự thật IDF theo tier]
         T --> U[Lắp memory_archive]
         U --> V[Tiêm vào prompt model chính]
     end
@@ -111,13 +111,14 @@ Prompt gồm: quy tắc thể loại (tiên hiệp / đô thị / trinh thám / 
 
 Bản Việt hóa thêm chỉ thị: **viết mọi nội dung bằng tiếng Việt, giữ nguyên tên riêng như trong nguyên văn**. JSON bị cắt cụt (do hết token) được `repairTruncatedJson` vá lại, giữ các phần tử còn nguyên vẹn.
 
-Ba preset độ chi tiết chỉ đổi phần đuôi prompt:
+Bản Việt hóa gộp ba preset của bản gốc thành **hai chế độ viết**, áp dụng cho mọi bước tổng hợp (trích xuất lô, tổng hợp chân dung nhân vật, tóm tắt trọn quyển). Chế độ luôn được nối vào cuối prompt, kể cả khi bạn tự sửa mẫu:
 
-| Preset | Số events/lô | Mỗi mục | Tóm tắt màn |
-| :--- | :--- | :--- | :--- |
-| Điện tín | 3–12 | ≤ 60 chữ | 300–500 chữ |
-| Tự sự | 5–16 | ≤ 120 chữ | 500–800 chữ |
-| Chi tiết | 6–20 | ≤ 200 chữ | 800–1200 chữ |
+| Chế độ | Số events/lô | Mỗi mục | Tóm tắt màn | Văn phong |
+| :--- | :--- | :--- | :--- | :--- |
+| **Gọn** | 3–12 | ≤ 40 từ | 200–350 từ | Kiểu ghi chú: lược hư từ (*thì, là, mà, được, bị, những, các, của…*), dùng ký hiệu → + /, nhưng **giữ** *đã/đang/sẽ/chưa/không/vẫn*, tên riêng, số tầng |
+| **Đầy đủ** (mặc định) | 5–20 | ≤ 150 từ | 500–1000 từ | Văn xuôi tự nhiên, giữ nhân quả, lời thoại, thần thái |
+
+Tiếng Việt tốn token hơn chữ Hán khá nhiều cho cùng một lượng nội dung. Bản này **không cắt theo trần token** (để không bị nuốt mất nội dung); muốn tiết kiệm thì chọn chế độ Gọn, vì phần ghi vào Wiki ngắn từ gốc nên phần chèn vào chat cũng ngắn theo. Cấu hình cũ `telegraph` tự chuyển sang Gọn, `rich`/`detailed` sang Đầy đủ.
 
 ### Bước 3: Merger tất định (`merger.js`)
 
@@ -191,8 +192,8 @@ Trang nhân vật có thể có hàng trăm sự thật, nên chỉ chọn vài 
 ```
 <memory_archive>
 [chỉ thị meta: tuân thủ ranh giới nhận thức, không nhắc lại nhãn…]
-── Thường trú: canon + state (≤ pinnedBudget 3500 tok)
-── Động: các trang gọi lại (≤ recallBudget 6000 tok, ngân sách mỗi trang theo tier)
+── Thường trú: canon + state (chèn trọn, không cắt)
+── Động: các trang gọi lại (tối đa topK trang; trang nhân vật chọn maxFacts sự thật theo tier, không cắt theo token)
 </memory_archive>
 ```
 
@@ -248,13 +249,13 @@ Ba mức quyền: **Chỉ đọc kiểm tra** / **Hỏi trước khi sửa** (m�
 
 | Tab | Dùng để |
 | :--- | :--- |
-| Tổng quan & Điều phối | Xem tiến độ, chạy biên soạn theo khoảng, khởi động nguội, làm mới chân dung, kết quyển |
-| Kho tri thức Wiki | Duyệt/sửa trang (form thẻ, mã nguồn, xem trước), khóa mục, đổi tên (sửa liên kết đôi toàn kho), gộp trang, phân tier |
-| Kết nối API | Profile, kéo danh sách model, kiểm tra kết nối, proxy CORS |
-| Prompt & Ràng buộc | Thể loại, preset độ chi tiết, kỷ luật tùy chỉnh, thẻ cần bóc, danh sách đen, ánh xạ biệt danh |
-| Tiêm & Kính soi | GM/POV, các thanh trượt ngân sách, mô phỏng truy xuất, xem lần tiêm thật lượt trước |
-| Chờ duyệt & Cỗ máy thời gian | Duyệt Diff, khám toàn kho, quay lui, sao lưu, GC |
-| Trợ lý bảo trì | Chat với Agent |
+| Tổng quan | Xem tiến độ, chạy biên soạn theo khoảng, khởi động nguội, làm mới chân dung, kết quyển |
+| Kho Wiki | Duyệt/sửa trang (form thẻ, mã nguồn, xem trước), khóa mục, đổi tên (sửa liên kết đôi toàn kho), gộp trang, phân tier |
+| API | Profile, kéo danh sách model, kiểm tra kết nối, proxy CORS |
+| Prompt | Thể loại, chế độ viết Gọn / Đầy đủ, kỷ luật tùy chỉnh, thẻ cần bóc, danh sách đen, ánh xạ biệt danh |
+| Tiêm & Soi | GM/POV, topK, cửa sổ nguyên văn, phân cấp nhân vật, mô phỏng truy xuất, xem lần tiêm thật lượt trước |
+| Duyệt & Lịch sử | Duyệt Diff, khám toàn kho, quay lui, sao lưu, GC |
+| Trợ lý | Chat với Agent |
 
 ---
 
