@@ -2,6 +2,7 @@
 // Chạy: node tests/vi-localization.test.mjs
 import assert from 'node:assert/strict';
 import { createDefaultSettings } from '../src/config/defaults.js';
+import { chatCompletion } from '../src/write-path/api-client.js';
 import { VaultManager } from '../src/engine/vault-manager.js';
 import { createStorageAdapter } from '../src/storage/adapter.js';
 import { MiniVCS } from '../src/storage/mini-vcs.js';
@@ -140,6 +141,24 @@ async function run() {
     const pov = renderPageForInjection(withSecret, { secretMode: 'pov', userQuery: 'ngọc bội' });
     assert.ok(gm.includes('mật lệnh Huyết Nguyệt Giáo') && gm.includes('[Cơ mật tầng tự sự'), 'GM phải giữ bí mật kèm cảnh báo');
     assert.ok(!pov.includes('mật lệnh Huyết Nguyệt Giáo'), 'POV phải bóc bí mật');
+
+
+    // Mặc định token cho tiếng Việt + tự hạ max_tokens khi gateway từ chối
+    const defs = createDefaultSettings();
+    assert.equal(defs.api.profiles[0].maxTokens, 65536, 'Max Tokens mặc định 65536');
+    assert.equal(defs.injection.historyCap, 64000, 'historyCap mặc định 64000');
+    const seen = [];
+    const fakeFetch = async (url, init) => {
+        const body = JSON.parse(init.body);
+        seen.push(body.max_tokens);
+        if (body.max_tokens > 16384) {
+            return new Response(JSON.stringify({ error: { message: 'max_tokens must be less than or equal to 16384' } }), { status: 400 });
+        }
+        return new Response(JSON.stringify({ choices: [{ message: { content: '{\"ok\":true}' }, finish_reason: 'stop' }] }), { status: 200 });
+    };
+    const out = await chatCompletion({ profile: { ...defs.api.profiles[0], baseUrl: 'http://x.test/v1', model: 'm', retries: 0 }, messages: [{ role: 'user', content: 'x' }], fetchImpl: fakeFetch });
+    assert.equal(out, '{\"ok\":true}');
+    assert.deepEqual(seen, [65536, 16384], 'Phải hạ đúng về giới hạn 16384 trong thông báo lỗi, không tính vào số lần thử lại');
 
     console.log('[VI] ALL VIETNAMESE LOCALIZATION TESTS PASSED ✓');
 }

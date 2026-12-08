@@ -15,7 +15,7 @@ import {
 export function computeSteppedWindow(chatMessages, {
     compiledThrough = 0,
     overlap = 4,
-    historyCap = 28000,
+    historyCap = 64000,
     takeoverWindow = true
 } = {}) {
     const msgs = Array.isArray(chatMessages) ? chatMessages : [];
@@ -124,7 +124,7 @@ export class ReadPipeline {
         const windowInfo = computeSteppedWindow(allMessages, {
             compiledThrough: effCompiled,
             overlap: Number(inj.overlap ?? 4),
-            historyCap: Number(inj.historyCap ?? 28000),
+            historyCap: Number(inj.historyCap ?? 64000),
             takeoverWindow: Boolean(inj.takeoverWindow)
         });
 

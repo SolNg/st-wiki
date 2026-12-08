@@ -211,12 +211,12 @@ export async function chatCompletion({
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
     const maxRetries = Math.max(0, Number(profile?.retries ?? 2));
-    const timeoutMs = Math.max(10000, Number(profile?.timeoutMs ?? 90000));
+    const timeoutMs = Math.max(10000, Number(profile?.timeoutMs ?? 300000));
     const isReasoner = /(?:reasoner|deepseek-r1|\bo1\b|\bo3\b)/i.test(String(profile.model || ''));
 
     const payload = {
         model: profile.model,
-        max_tokens: Math.max(512, Number(profile.maxTokens ?? 8192)),
+        max_tokens: Math.max(512, Number(profile.maxTokens ?? 65536)),
         messages
     };
     // Model suy luận (vd. deepseek-reasoner) không hỗ trợ một số tham số lấy mẫu và ràng buộc json_object, tự bỏ qua để tránh trả rỗng/400
@@ -228,6 +228,7 @@ export async function chatCompletion({
     }
 
     let lastErr = null;
+    let maxTokenStepDowns = 0;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
             const { json, text } = await dispatchHttp({
@@ -254,6 +255,17 @@ export async function chatCompletion({
             return content;
         } catch (err) {
             lastErr = err;
+            // Max Tokens mặc định cao (65536) cho tiếng Việt; nhiều model/gateway giới hạn đầu ra thấp hơn và trả 400.
+            // Khi lỗi nhắc tới max_tokens thì tự hạ xuống (lấy con số giới hạn trong thông báo nếu có, không thì chia đôi) rồi thử lại, không tính vào số lần thử lại.
+            if ((err.status === 400 || err.status === 422) && maxTokenStepDowns < 5 && payload.max_tokens > 4096
+                && /max[_ ]?(?:completion[_ ]?)?tokens|maximum|too large|exceed|context length|output tokens/i.test(String(err.message || ''))) {
+                const nums = (String(err.message).match(/\d{4,7}/g) || []).map(Number).filter((n) => n >= 1024 && n < payload.max_tokens);
+                const limit = nums.length ? Math.max(...nums) : Math.floor(payload.max_tokens / 2);
+                payload.max_tokens = Math.max(4096, limit);
+                maxTokenStepDowns++;
+                attempt--;
+                continue;
+            }
             // Nếu một số gateway tương thích không hỗ trợ response_format, ngay lỗi đầu tiên bỏ trường đó rồi thử lại
             if (payload.response_format && (err.status === 400 || err.status === 422)) {
                 delete payload.response_format;

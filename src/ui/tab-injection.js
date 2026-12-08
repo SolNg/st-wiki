@@ -44,7 +44,7 @@ export function createInjectionTab(app) {
                 </label>
                 <label class="wc-field">
                     <span class="wc-label"><span>Trần cứng cửa sổ nguyên văn historyCap</span><span class="wc-label-value" id="wc-val-hcap">${inj.historyCap} tok</span></span>
-                    <input class="wc-range" type="range" id="wc-rng-hcap" min="4000" max="60000" step="1000" value="${inj.historyCap}" />
+                    <input class="wc-range" type="range" id="wc-rng-hcap" min="8000" max="200000" step="2000" value="${inj.historyCap}" />
                 </label>
                 <label class="wc-field">
                     <span class="wc-label"><span>Số trang gọi lại động topK</span><span class="wc-label-value" id="wc-val-topk">${inj.topK} trang</span></span>
@@ -56,9 +56,13 @@ export function createInjectionTab(app) {
                 </label>
             </div>
             <div class="wc-muted" style="margin-top:8px;line-height:1.7;">
+                Hai chế độ bí mật đều chống toàn tri, nhưng khác cách làm:<br />
+                · <b>GM (phục bút)</b>: bí mật VẪN được gửi cho model chính, kèm nhãn cấm nhân vật nói ra. Model biết chuyện "phía sau màn" nên cài phục bút, ám chỉ, dẫn truyện khéo hơn; đổi lại model đôi khi vẫn lỡ để lộ.<br />
+                · <b>POV nghiêm ngặt</b>: xóa hẳn mục Bí mật khỏi gói ký ức, và bỏ Ranh giới nhận thức của nhân vật không có mặt. Model không được biết thì không thể lộ, chống toàn tri chắc nhất, nhưng không cài phục bút cho bí mật đó được.<br />
+                <br />
                 Giải thích thuật ngữ:<br />
                 · Đệm chồng lấn: tầng đã biên soạn vẫn kèm thêm nguyên văn vài tầng cuối, để khỏi bị cắt giữa chừng câu chuyện.<br />
-                · Trần cứng cửa sổ nguyên văn: nguyên văn gần nhất giữ tối đa bao nhiêu token, vượt thì cắt từng đoạn từ phía trước.<br />
+                · Trần cứng cửa sổ nguyên văn: nguyên văn gần nhất giữ tối đa bao nhiêu token, vượt thì cắt từng đoạn từ phía trước. Mặc định 64k (bản gốc 28k cho tiếng Trung); model context 128k trở xuống nên để ≤ 64k.<br />
                 · Ký ức chèn vào không bị cắt theo token: lượng chèn chỉ do số trang (topK) và số sự thật mỗi nhân vật quyết định. Muốn tiết kiệm token thì bật chế độ viết "Gọn" ở tab Prompt.<br />
                 · Số trang gọi lại động: mỗi lượt kèm vào tối đa mấy trang mục từ.<br />
                 · Độ sâu tiêm: gói ký ức này chèn ở vị trí thứ mấy đếm ngược lên trong hội thoại, 0 là sát tin nhắn mới nhất.
@@ -100,9 +104,10 @@ export function createInjectionTab(app) {
             <div class="wc-muted" style="margin-top:6px;">Tiết kiệm token: mỗi lượt kèm ít ký ức nhất, rẻ nhất nhưng dễ quên chuyện hơn. Cân bằng: cài đặt xuất xưởng. Ưu tiên chi tiết: kèm nhiều ký ức nhất, đầy đủ nhất, hợp nhất với cốt truyện dài, đổi lại mỗi lượt đắt hơn.</div>
         `;
         const INJ_PRESETS = {
-            eco: { topK: 3, historyCap: 16000, overlap: 2, maxFactsPerCharacter: 5 },
-            balanced: { topK: 4, historyCap: 28000, overlap: 4, maxFactsPerCharacter: 8 },
-            detail: { topK: 8, historyCap: 45000, overlap: 6, maxFactsPerCharacter: 14 }
+            // historyCap đã nhân ~2.3 lần so với bản gốc (16k/28k/45k cho chữ Hán) vì tiếng Việt tốn token hơn
+            eco: { topK: 3, historyCap: 36000, overlap: 2, maxFactsPerCharacter: 5 },
+            balanced: { topK: 4, historyCap: 64000, overlap: 4, maxFactsPerCharacter: 8 },
+            detail: { topK: 8, historyCap: 104000, overlap: 6, maxFactsPerCharacter: 14 }
         };
         presetSec.querySelectorAll('[data-inj-preset]').forEach((b) => {
             b.addEventListener('click', async () => {

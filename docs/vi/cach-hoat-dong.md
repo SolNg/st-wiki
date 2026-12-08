@@ -198,7 +198,8 @@ Trang nhân vật có thể có hàng trăm sự thật, nên chỉ chọn vài 
 ```
 
 - **Chế độ GM**: giữ mục Bí mật nhưng kèm nhãn `[Cơ mật tầng tự sự: bản thân nhân vật chưa biết…]`.
-- **Chế độ POV**: bóc vật lý mục Bí mật.
+- **Chế độ POV**: bóc vật lý mục Bí mật, và bỏ Ranh giới nhận thức của nhân vật không có mặt.
+- **Khác nhau ở đâu?** Cả hai đều chống toàn tri. GM dựa vào *lời dặn*: model biết bí mật nên cài phục bút, ám chỉ khéo hơn, nhưng đôi khi vẫn lỡ để lộ. POV dựa vào *không đưa dữ liệu*: model không biết thì không thể lộ, chắc chắn nhất, nhưng không cài phục bút cho bí mật đó được.
 - Phi sự thật luôn kèm nhãn `[Không phải sự thật khách quan: …]`.
 - Tiêm bằng `setExtensionPrompt`: khối thường trú ở đầu, khối động ở `depth` (mặc định 2).
 
@@ -208,7 +209,7 @@ Interceptor cắt bản sao mảng chat (**không sửa chat gốc**):
 
 - `windowStart = compiledThrough − overlap`. Ví dụ đã biên soạn tới F30, overlap 4 thì giữ nguyên văn từ F26.
 - Trong cùng một lô (20 tầng tiếp theo), `windowStart` **đứng yên**, nên phần đầu prompt không đổi và **Prompt Cache** vẫn trúng.
-- Nếu nguyên văn vượt `historyCap` (28000 tok) thì dời theo bước 4 tầng.
+- Nếu nguyên văn vượt `historyCap` (mặc định 64000 tok; bản gốc 28000 cho tiếng Trung) thì dời theo bước 4 tầng.
 
 ---
 

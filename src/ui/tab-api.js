@@ -137,7 +137,7 @@ export function createApiTab(app) {
                 </label>
                 <label class="wc-field">
                     <span class="wc-label">Max Tokens</span>
-                    <input class="wc-input" id="wc-prof-maxtok" type="number" step="256" min="256" max="32768" value="${profile.maxTokens}" />
+                    <input class="wc-input" id="wc-prof-maxtok" type="number" step="1024" min="1024" max="131072" value="${profile.maxTokens}" />
                 </label>
                 <label class="wc-field">
                     <span class="wc-label">Timeout(ms) / Thử lại / Song song</span>
@@ -159,8 +159,8 @@ export function createApiTab(app) {
             const model = formSec.querySelector('#wc-prof-model').value.trim();
             const apiKey = formSec.querySelector('#wc-prof-key').value.trim();
             const temperature = Number(formSec.querySelector('#wc-prof-temp').value);
-            const maxTokens = Number(formSec.querySelector('#wc-prof-maxtok').value) || 4096;
-            const timeoutMs = Number(formSec.querySelector('#wc-prof-timeout').value) || 60000;
+            const maxTokens = Number(formSec.querySelector('#wc-prof-maxtok').value) || 65536;
+            const timeoutMs = Number(formSec.querySelector('#wc-prof-timeout').value) || 300000;
             const retries = Math.max(0, Number(formSec.querySelector('#wc-prof-retries').value) || 0);
             const concurrency = Math.min(3, Math.max(1, Number(formSec.querySelector('#wc-prof-conc').value) || 1));
 
@@ -191,8 +191,8 @@ export function createApiTab(app) {
                     model: '',
                     cachedModels: [],
                     temperature: 0.2,
-                    maxTokens: 8192,
-                    timeoutMs: 90000,
+                    maxTokens: 65536,
+                    timeoutMs: 300000,
                     retries: 2,
                     concurrency: 1
                 });

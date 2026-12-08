@@ -220,8 +220,8 @@ export function createDefaultSettings() {
                     model: '',
                     cachedModels: [],
                     temperature: 0.2,
-                    maxTokens: 8192,
-                    timeoutMs: 90000,
+                    maxTokens: 65536,
+                    timeoutMs: 300000,
                     retries: 2,
                     concurrency: 1
                 }
@@ -248,7 +248,7 @@ export function createDefaultSettings() {
             secretMode: 'gm', // 'gm' | 'pov'
             takeoverWindow: true,
             overlap: 4,
-            historyCap: 28000,
+            historyCap: 64000, // bản gốc 28000 cho chữ Hán; tiếng Việt tốn ~2–2.5 lần token cho cùng lượng nguyên văn
             topK: 5,
             depth: 2,
             wrapperTag: 'memory_archive',
