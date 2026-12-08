@@ -1,4 +1,4 @@
-// 正名/别名/强制正名映射确定性多模匹配器
+// Bộ so khớp đa mẫu tất định cho tên chính / biệt danh / bảng ánh xạ tên chính bắt buộc
 
 import { normalizePageId } from '../engine/vault-manager.js';
 
@@ -14,7 +14,7 @@ export class AliasMatcher {
 
         const seen = new Map(); // lowerTerm -> entry
 
-        // 1. 用户强制正名映射表优先
+        // 1. Ưu tiên bảng ánh xạ tên chính bắt buộc của người dùng
         for (const row of canonicalAliases || []) {
             const alias = String(row?.alias || '').trim();
             const canonical = String(row?.canonical || '').trim();
@@ -30,7 +30,7 @@ export class AliasMatcher {
             });
         }
 
-        // 2. 全库页面的 title 与 aliases（排除 _meta 枢纽页）
+        // 2. title và aliases của mọi trang trong kho (loại trừ trang trung tâm _meta)
         for (const p of pagesList || []) {
             if (!p || p.category === '_meta') continue;
             const title = String(p.title || p.page_id || '').trim();
@@ -39,7 +39,7 @@ export class AliasMatcher {
 
             const addTerm = (t, priority) => {
                 const clean = String(t || '').trim();
-                if (clean.length < 2) return; // 跳过单字，防误触发
+                if (clean.length < 2) return; // Bỏ qua tên một ký tự để tránh kích hoạt nhầm
                 const low = clean.toLowerCase();
                 if (!seen.has(low) || seen.get(low).priority < priority) {
                     seen.set(low, {
@@ -61,7 +61,7 @@ export class AliasMatcher {
             }
         }
 
-        // 按词长降序，优先匹配更精确的长正名/长别名
+        // Sắp theo độ dài giảm dần, ưu tiên khớp tên chính/biệt danh dài và chính xác hơn
         this._entries = Array.from(seen.values()).sort((a, b) => b.term.length - a.term.length);
     }
 

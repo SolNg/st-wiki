@@ -1,4 +1,4 @@
-// 前台只读检索管线与阶梯式原文窗口裁剪拦截器（零修改原始 chat，最大化 Prompt Cache 命中）
+// Pipeline truy xuất chỉ-đọc ở tiền cảnh và bộ chặn cắt cửa sổ nguyên văn kiểu bậc thang (không sửa chat gốc, tối đa tỉ lệ trúng Prompt Cache)
 
 import { AliasMatcher } from './alias-matcher.js';
 import { parsePageMarkdown, parseSectionBullets } from '../engine/markdown-ast.js';
@@ -11,7 +11,7 @@ import {
     resolveCharacterTierConfig
 } from './view-renderer.js';
 
-// 阶梯式原文窗口裁剪：在同批次编译之间 windowStart 钉死不变，仅超过 historyCap 时按 4 楼步长后移
+// Cắt cửa sổ nguyên văn kiểu bậc thang: giữa các lần biên soạn cùng lô thì windowStart được ghim cố định, chỉ khi vượt historyCap mới dời về sau theo bước 4 tầng
 export function computeSteppedWindow(chatMessages, {
     compiledThrough = 0,
     overlap = 4,
@@ -45,7 +45,7 @@ export function computeSteppedWindow(chatMessages, {
     }
 
     let stepShifted = false;
-    // 若超出硬上限，按 4 楼固定步长后移起点（仍保持阶梯稳定，不逐楼击穿缓存）
+    // Nếu vượt trần cứng, dời điểm bắt đầu về sau theo bước cố định 4 tầng (vẫn giữ bậc thang ổn định, không phá cache từng tầng một)
     while (windowTokens > historyCap && windowStart + 4 < totalFloors) {
         for (let j = windowStart; j < windowStart + 4 && j < totalFloors; j++) {
             windowTokens -= tokenAt[j];
@@ -84,7 +84,7 @@ export class ReadPipeline {
         try {
             fn(stage, detail);
         } catch {
-            // 状态提示回调异常不得影响主发送管线
+            // Lỗi trong callback gợi ý trạng thái không được ảnh hưởng pipeline gửi chính
         }
     }
 
@@ -110,7 +110,7 @@ export class ReadPipeline {
         const inj = settings.injection;
         const main = this.vaultManager.mainVault;
 
-        // 同步权重配置与别名词典
+        // Đồng bộ cấu hình trọng số và từ điển biệt danh
         this.vaultManager.setHybridConfig({
             bm25_weight: Number(inj.bm25Weight ?? 1.0),
             vector_weight: Number(inj.vectorWeight ?? 0.6),
@@ -132,7 +132,7 @@ export class ReadPipeline {
         const canonMd = files['wiki/_meta/canon.md'] || '';
         const stateMd = files['wiki/_meta/state.md'] || '';
 
-        // 区分用户本轮显式提问（userQuery）与最近 2 楼辅助上下文，避免上一楼长文冲散本轮话题与点名优先级
+        // Tách câu hỏi tường minh lượt này của người dùng (userQuery) khỏi ngữ cảnh phụ 2 tầng gần nhất, tránh văn dài tầng trước làm loãng chủ đề lượt này và độ ưu tiên gọi tên
         const userQuery = String(queryText || '').trim();
         const recentTail = (recentMessages.length ? recentMessages : allMessages.slice(-2))
             .map((m) => m?.mes || m?.content || '')
@@ -171,31 +171,31 @@ export class ReadPipeline {
             }
         };
 
-        // 路 1：别名词典确定性直中
-        // - 本轮用户直接点名（userQuery 命中）排 Tier 1 最高优先；
-        // - 仅在上一楼上下文中提及的排 Tier 2（不抢占本轮亲口点名角色的首位名额）。
+        // Tuyến 1: từ điển biệt danh trúng trực tiếp một cách tất định
+        // - Người dùng gọi tên trực tiếp trong lượt này (userQuery trúng) xếp Tier 1 ưu tiên cao nhất;
+        // - Chỉ được nhắc trong ngữ cảnh tầng trước thì xếp Tier 2 (không giành suất đầu của nhân vật được chính miệng gọi tên trong lượt này).
         const directAliasHits = userQuery ? this.aliasMatcher.matchText(userQuery) : [];
         const directHitIds = new Set(directAliasHits.map((ah) => ah.pageId));
         for (const ah of directAliasHits) {
-            addCandidate(ah.pageId, 1, `本轮点名(${ah.matchedTerms.join('/')})`, 1.0);
+            addCandidate(ah.pageId, 1, `Gọi tên lượt này (${ah.matchedTerms.join('/')})`, 1.0);
         }
         const contextAliasHits = this.aliasMatcher.matchText(combinedQuery);
         for (const ah of contextAliasHits) {
             if (!directHitIds.has(ah.pageId)) {
-                addCandidate(ah.pageId, 2, `近楼别名(${ah.matchedTerms.join('/')})`, 0.9);
+                addCandidate(ah.pageId, 2, `Biệt danh tầng gần (${ah.matchedTerms.join('/')})`, 0.9);
             }
         }
         const aliasHits = directAliasHits.length ? directAliasHits : contextAliasHits;
 
-        // 路 2：当前在场角色（Tier 2）
+        // Tuyến 2: nhân vật đang có mặt (Tier 2)
         const activeCast = parseActiveCastFromState(stateMd);
         const presentSet = new Set(activeCast.map((x) => x.pageId));
         for (const actor of activeCast) {
-            addCandidate(actor.pageId, 2, '当前在场', 0.85);
+            addCandidate(actor.pageId, 2, 'Đang có mặt', 0.85);
         }
 
-        // 路 3：WASM 混合检索补位（Tier 3，显式排除 _meta 枢纽页；若命中人物归档页 *-archive.md，
-        // 反向映射回对应人物主页面，由主页面按话题精准抽取归档中的古早条目，避免 10KB+ 归档页整页占爆预算）
+        // Tuyến 3: truy xuất lai WASM để bù chỗ (Tier 3, loại trừ tường minh trang trung tâm _meta; nếu trúng trang lưu trữ nhân vật *-archive.md,
+        // thì ánh xạ ngược về trang chính của nhân vật, để trang chính trích chính xác theo chủ đề các mục xa xưa trong lưu trữ, tránh trang lưu trữ 10KB+ chiếm trọn ngân sách)
         const topK = Math.max(1, Number(inj.topK ?? 4));
         if (combinedQuery) {
             const searchRes = main.search(combinedQuery, topK * 2, {
@@ -207,18 +207,18 @@ export class ReadPipeline {
                     const parentRel = hitMeta.rel_path.replace(/-archive\.md$/, '.md');
                     const parentPage = main.listPages().find((p) => (p.relPath || p.rel_path) === parentRel);
                     if (parentPage) {
-                        addCandidate(parentPage.id || parentPage.page_id, 3, `古早归档命中(BM25:${h.bm25_score.toFixed(2)})`, h.fused_score);
+                        addCandidate(parentPage.id || parentPage.page_id, 3, `Trúng lưu trữ xa xưa (BM25:${h.bm25_score.toFixed(2)})`, h.fused_score);
                     }
                     continue;
                 }
                 const reason = h.graph_boost > 0 && h.bm25_score === 0
-                    ? `图一跳扩展(${h.graph_boost.toFixed(3)})`
-                    : `混合检索(BM25:${h.bm25_score.toFixed(2)} / 图:${h.graph_boost.toFixed(3)})`;
+                    ? `Mở rộng đồ thị một bước (${h.graph_boost.toFixed(3)})`
+                    : `Truy xuất lai (BM25:${h.bm25_score.toFixed(2)} / Đồ thị:${h.graph_boost.toFixed(3)})`;
                 addCandidate(h.page_id, 3, reason, h.fused_score);
             }
         }
 
-        // 按优先级阶梯（点名 > 在场 > 混合检索）+ 同层人物重要度（core > major > minor）排序并截取 topK
+        // Sắp theo bậc ưu tiên (gọi tên > có mặt > truy xuất lai) + độ quan trọng nhân vật cùng bậc (core > major > minor) rồi lấy topK
         this._emitStage(onStage, 'assemble', { candidateCount: candidateMap.size });
         const ordered = Array.from(candidateMap.values())
             .sort((a, b) => {
@@ -229,15 +229,15 @@ export class ReadPipeline {
             })
             .slice(0, topK);
 
-        // 焦点人物集合：若本轮用户已直接点名特定角色，则以本轮点名对象为主（避免上一楼离场角色把无关旧事顶上高分）
+        // Tập nhân vật tiêu điểm: nếu lượt này người dùng đã gọi tên trực tiếp nhân vật cụ thể thì lấy đối tượng được gọi tên làm chính (tránh nhân vật đã rời cảnh ở tầng trước đẩy chuyện cũ không liên quan lên điểm cao)
         const focusNames = directAliasHits.length > 0
             ? directAliasHits.map((h) => h.canonicalTitle || h.pageId).filter(Boolean)
             : [
                 ...aliasHits.map((h) => h.canonicalTitle || h.pageId),
                 ...activeCast.map((a) => a.name || a.pageId)
             ].filter(Boolean);
-        // 跨角色卡片事实去重集合：同时召回多位同行角色时，同一条事实只在首位角色卡片注入一次，
-        // 后续角色自动把 maxFacts 名额留给自己的独有事件，避免重复消耗 Token。
+        // Tập khử trùng sự thật liên thẻ nhân vật: khi cùng lúc gọi lại nhiều nhân vật đồng hành, cùng một sự thật chỉ tiêm một lần vào thẻ nhân vật đầu tiên,
+        // các nhân vật sau tự động để suất maxFacts cho sự kiện riêng của mình, tránh tiêu tốn Token lặp lại.
         const injectedFactKeys = new Set();
         const recallBudgetTotal = Math.max(1000, Number(inj.recallBudget ?? 6000));
         const recalledEntries = ordered.map((cand) => {
@@ -246,7 +246,7 @@ export class ReadPipeline {
                 ? cand.relPath.replace(/\.md$/, '-archive.md')
                 : '';
             const archiveMd = archiveRel ? (files[archiveRel] || '') : '';
-            // 本轮亲口点名角色在触发盘点/历史回溯提问时，弹性放宽单页预算（上限不超过总召回预算 70%），防止精心捞出的历史条目被腰斩
+            // Nhân vật được chính miệng gọi tên lượt này khi kích hoạt câu hỏi kiểm kê/hồi cố lịch sử thì nới linh hoạt ngân sách đơn trang (trần không quá 70% tổng ngân sách gọi lại), tránh các mục lịch sử vớt kỹ càng bị chặt đôi
             const isDirectFocus = directHitIds.has(cand.pageId);
             const tokenBudgetOverride = (cand.category === 'character' && isDirectFocus && retrospectiveQuery)
                 ? Math.min(Math.round(recallBudgetTotal * 0.7), Math.max(cand.charTokenBudget || 1600, 4200))
@@ -269,12 +269,12 @@ export class ReadPipeline {
             };
         });
 
-        // 路 4：未了之事通道——未回收的伏笔/约定优先按相关性捎带注入（不占 topK 页数名额）
+        // Tuyến 4: kênh việc chưa xong —— phục bút/ước hẹn chưa thu hồi được ưu tiên tiêm kèm theo độ liên quan (không chiếm suất số trang topK)
         const fsMd = files['wiki/_meta/foreshadowing.md'] || '';
         if (fsMd) {
             try {
                 const fsPage = parsePageMarkdown(fsMd);
-                const openSec = fsPage.sections.find((s) => s.heading === '未回收伏笔');
+                const openSec = fsPage.sections.find((s) => s.heading === 'Phục bút chưa thu hồi');
                 const openLoops = openSec ? parseSectionBullets(openSec.content || '') : [];
                 if (openLoops.length) {
                     const relevant = openLoops.filter((l) => focusNames.some((n) => l.includes(n)));
@@ -283,16 +283,16 @@ export class ReadPipeline {
                         recalledEntries.push({
                             pageId: '__open_loops__',
                             relPath: 'wiki/_meta/foreshadowing.md',
-                            title: '未了之事',
+                            title: 'Việc chưa xong',
                             category: '_meta',
                             priorityTier: 2,
-                            reasons: ['未回收伏笔/约定'],
+                            reasons: ['Phục bút/ước hẹn chưa thu hồi'],
                             score: 0,
-                            renderedText: `### 未了之事（尚未回收的伏笔与约定）\n${pickedLoops.map((l) => `- ${l}`).join('\n')}`
+                            renderedText: `### Việc chưa xong (phục bút và ước hẹn chưa thu hồi)\n${pickedLoops.map((l) => `- ${l}`).join('\n')}`
                         });
                     }
                 }
-            } catch { /* 伏笔页解析失败不阻断注入 */ }
+            } catch { /* Trang phục bút phân tích lỗi không chặn việc tiêm */ }
         }
 
         const assembled = assembleInjectionBlocks({
@@ -335,7 +335,7 @@ export class ReadPipeline {
         };
     }
 
-    // SillyTavern generate_interceptor 钩子调用入口（异常自动降级，绝不阻塞主模型发送）
+    // Điểm vào gọi hook generate_interceptor của SillyTavern (lỗi tự hạ cấp, tuyệt không chặn model chính gửi đi)
     async interceptGeneration(chat, _contextSize, _abort, type, stContext = null) {
         const isQuiet = type === 'quiet';
         try {
@@ -348,9 +348,9 @@ export class ReadPipeline {
                 return { bypassed: true };
             }
 
-            // 防切换聊天竞态串库：
-            // 1) 若正在执行 bindChatContext 切聊绑定，直接安全跳过注入（覆盖新聊天无 chatMetadata.wikicore 的极窄窗口）；
-            // 2) 若当前聊天元数据明确指向另一记忆库（兼容 vault_id 与 vaultId 键），直接跳过注入。
+            // Chống trộn kho do tranh chấp khi chuyển chat:
+            // 1) Nếu đang thực hiện bindChatContext để gắn chat mới, bỏ qua tiêm một cách an toàn (phủ khe cực hẹp lúc chat mới chưa có chatMetadata.wikicore);
+            // 2) Nếu metadata của chat hiện tại chỉ rõ sang một kho ký ức khác (tương thích cả khóa vault_id và vaultId), bỏ qua tiêm.
             if (typeof this.vcs?.isBinding === 'function' && this.vcs.isBinding()) {
                 this._emitStage(null, 'waiting', { bypassed: true });
                 return { bypassed: true, reason: 'chat-binding' };
@@ -365,8 +365,8 @@ export class ReadPipeline {
             const lastUserMsg = [...chat].reverse().find((m) => m?.is_user);
             const queryText = lastUserMsg?.mes || chat[chat.length - 1]?.mes || '';
 
-            // 兼容已 /hide 隐藏楼层：若宿主在传入 interceptor 前已经预过滤掉了 is_system 隐藏楼，
-            // 自动扣减已隐藏楼数，避免 computeSteppedWindow 对未隐藏的近期原文二次误切。
+            // Tương thích tầng đã ẩn bằng /hide: nếu host đã lọc trước các tầng ẩn is_system trước khi truyền vào interceptor,
+            // thì tự trừ số tầng đã ẩn, tránh computeSteppedWindow cắt nhầm lần hai phần nguyên văn gần đây chưa ẩn.
             let effectiveCompiledThrough = null;
             if (Array.isArray(stContext?.chat) && stContext.chat.length > chat.length) {
                 const hiddenInHost = stContext.chat.reduce((acc, m) => acc + (m?.is_system ? 1 : 0), 0);
@@ -386,13 +386,13 @@ export class ReadPipeline {
 
             this.lastInspection = res.inspection;
 
-            // 阶梯式裁剪本次传给生成管线的 chat 副本（注意：ST 的 interceptor 传入的是临时数组，严禁改写 ST 全局 context.chat）
+            // Cắt bậc thang bản sao chat truyền cho pipeline sinh lần này (lưu ý: interceptor của ST truyền vào mảng tạm, tuyệt đối không sửa context.chat toàn cục của ST)
             if (settings.injection.takeoverWindow && res.windowInfo.trimmedCount > 0) {
                 const kept = res.windowInfo.keptMessages;
                 chat.splice(0, chat.length, ...kept);
             }
 
-            // 若宿主提供 setExtensionPrompt，将常驻块置顶、动态块注入到指定 depth
+            // Nếu host có setExtensionPrompt, đặt khối thường trú lên đầu, khối động tiêm vào depth chỉ định
             if (stContext && typeof stContext.setExtensionPrompt === 'function') {
                 const IN_CHAT = 1;
                 const BEFORE_MAIN = 0;
@@ -424,7 +424,7 @@ export class ReadPipeline {
                 inspection: res.inspection
             };
         } catch (err) {
-            console.error('[ST-WikiCore] generate_interceptor 异常降级放行:', err);
+            console.error('[ST-WikiCore] generate_interceptor lỗi, hạ cấp cho qua:', err);
             if (!isQuiet) {
                 this._emitStage(null, 'waiting', {
                     bypassed: true,

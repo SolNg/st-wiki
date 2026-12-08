@@ -1,4 +1,4 @@
-// 写路径 Step 2：代码级确定性合并器（🔒 小节锁铁律、witnesses 防全知推导、非事实严格隔离、自动桩页与超长折叠）
+// Đường ghi Step 2: bộ hợp nhất tất định ở tầng code (🔒 thiết luật khóa tiểu mục, witnesses chống suy diễn toàn tri, cách ly nghiêm ngặt phi sự thật, trang gốc tự động và gấp gọn khi quá dài)
 
 import {
     createCharacterTemplate,
@@ -25,28 +25,30 @@ const CATEGORY_DIR = {
     arc: 'wiki/arcs'
 };
 
-// 规范化地点粒度：将“某小学·夜间操场 / 某小学 夜间操场 / 某公寓卧室”等细分子区域归并到一级主地点，防止地点词条爆炸
+// Chuẩn hóa độ chi tiết địa điểm: gộp các khu vực con như "Trường X · sân đêm / Trường X sân đêm / phòng ngủ chung cư X" về địa điểm chính cấp một, tránh bùng nổ mục từ địa điểm
 const SUB_LOCATION_SUFFIX_RE = /(?:[·•/／\s-]+(?:夜间|白天|清晨|傍晚|深夜)?(?:操场|教室|走廊|楼顶|天台|门口|正门|后门|玄关|客厅|卧室|厨房|浴室|卫生间|厕所|阳台|书房|地下室|地下书库|二楼|二层|一楼|一层|三楼|三层|屋顶|院子|后院|大厅|偏殿|厢房|房间|\d+年\d+班.*))$/;
+
+const SUB_LOCATION_SUFFIX_VI_RE = /\s*[·•/／-]\s*(?:sân(?: trường| sau| tập)?|lớp học|phòng học|lớp \S+|hành lang|sân thượng|mái nhà|cổng(?: chính| sau)?|cửa(?: chính| sau)?|huyền quan|phòng khách|phòng ngủ|nhà bếp|phòng tắm|nhà vệ sinh|ban công|thư phòng|tầng hầm|thư khố ngầm|tầng (?:\d+|một|hai|ba|trệt)|đại sảnh|thiên điện|sương phòng|căn phòng|phòng|sân viện|hậu viện)(?:\s+(?:ban đêm|ban ngày|sáng sớm|chiều tối|đêm khuya|buổi tối))?$/iu;
 
 function normalizeLocationName(rawName, existingLocationTitles = []) {
     let s = String(rawName || '').trim();
     if (!s) return '';
-    // 1. 若与已有地点仅差标点/空格（如“青云小学 夜间操场”与“青云小学·夜间操场”），归并到已有主地点
+    // 1. Nếu chỉ khác địa điểm đã có ở dấu câu/khoảng trắng (vd. "Trường Thanh Vân sân đêm" và "Trường Thanh Vân·sân đêm"), gộp về địa điểm chính đã có
     const compact = s.replace(/[\s·•\-/／]+/g, '');
     for (const exist of existingLocationTitles) {
         const existCompact = exist.replace(/[\s·•\-/／]+/g, '');
         if (!existCompact) continue;
-        // 若当前名以已有主地点开头（如“青云小学四年2班教室”包含“青云小学”），归并到父级主地点
+        // Nếu tên hiện tại bắt đầu bằng một địa điểm chính đã có (vd. "Trường Thanh Vân lớp 4A" chứa "Trường Thanh Vân"), gộp về địa điểm chính cha
         if (compact === existCompact || (existCompact.length >= 3 && compact.startsWith(existCompact))) {
             return exist;
         }
     }
-    // 2. 剥离尾部常见子区域后缀
-    const stripped = s.replace(SUB_LOCATION_SUFFIX_RE, '').trim();
+    // 2. Bóc hậu tố khu vực con thường gặp ở cuối tên
+    const stripped = s.replace(SUB_LOCATION_SUFFIX_RE, '').replace(SUB_LOCATION_SUFFIX_VI_RE, '').trim();
     if (stripped.length >= 3) {
         return stripped;
     }
-    // 3. 处理无分隔符紧贴的“XX小学四年2班教室 / XX公寓卧室”
+    // 3. Xử lý tên dính liền không có dấu phân cách kiểu "XX小学四年2班教室 / XX公寓卧室"
     const tightStripped = s.replace(/(?:四年\d+班.*|教室|操场|卧室|厨房|客厅|玄关|浴室|走廊|卫生间)$/, '').trim();
     if (tightStripped.length >= 4) {
         return tightStripped;
@@ -80,12 +82,12 @@ function appendUniqueBullet(sec, bulletText) {
     return true;
 }
 
-// 生死/失踪/封印严格枚举白名单：防止副模型把长句剧情塞进 frontmatter.status 造成永久脏状态
+// Danh sách trắng enum sống/chết/mất tích/phong ấn nghiêm ngặt: tránh model phụ nhét câu cốt truyện dài vào frontmatter.status gây trạng thái bẩn vĩnh viễn
 export const VALID_ENTITY_STATUSES = new Set(['alive', 'dead', 'missing', 'sealed']);
 
-// 批内相对楼层纠偏：副模型偶发在 f0361-0380 吐出 1/3/9（批内第几楼），若直接落盘会污染出处与排序。
-// 仅当 floor 明显落在批内相对序号区间 [1..span] 且 startFloor > span 时还原为绝对楼层；
-// 极端大于 maxValidFloor 的越界值保持原样，留给 rp-lint 的 FLOOR_OUT_OF_RANGE 体检拦截。
+// Hiệu chỉnh tầng tương đối trong lô: model phụ đôi khi ở f0361-0380 lại trả về 1/3/9 (tầng thứ mấy trong lô); nếu ghi thẳng sẽ làm bẩn nguồn trích dẫn và thứ tự.
+// Chỉ khi floor rõ ràng rơi vào khoảng số thứ tự tương đối [1..span] và startFloor > span mới khôi phục về tầng tuyệt đối;
+// giá trị vượt quá maxValidFloor quá xa thì giữ nguyên, để rp-lint chặn bằng kiểm tra FLOOR_OUT_OF_RANGE.
 export function normalizeBatchFloor(rawFloor, floorRange = [1, 20]) {
     const start = Math.max(1, Number(floorRange?.[0]) || 1);
     const end = Math.max(start, Number(floorRange?.[1]) || start);
@@ -98,36 +100,58 @@ export function normalizeBatchFloor(rawFloor, floorRange = [1, 20]) {
     return f;
 }
 
-// 过滤无名群体或一次性路人实体（如「四年2班同学」「排队市民」「黑人安保两名」「黑发的少女」「黑猫」），避免污染人物库
+// Lọc thực thể nhóm vô danh hoặc người qua đường xuất hiện một lần (vd. "bạn học lớp 4A", "dân xếp hàng", "hai bảo vệ", "cô gái tóc đen", "mèo đen"), tránh làm bẩn kho nhân vật
 const GENERIC_MOB_RE = /(?:同学|市民|群众|路人|围观者|观众|众人|成员们|安保|保安|警察|侍卫|士兵|店员|服务员|司机|医生|护士)(?:[一二三四五六七八九十两\d]+[名个人位]?)?$|^[黑红白金银蓝绿棕黄][发毛衣裙裤]的(?:少女|少年|男子|女子|女孩|男孩|女人|男人|猫|狗)$|^(?:黑猫|白猫|橘猫|流浪猫|野猫|某人|陌生人|神秘人)$/;
+const GENERIC_MOB_VI_RE = new RegExp([
+    '^(?:(?:một|hai|ba|bốn|năm|vài|mấy|nhiều|các|những|đám|nhóm|toán|\\d+)\\s+)?(?:(?:tên|người|vị|gã|cô|anh|ông|bà)\\s+)?(?:bạn học|bạn cùng lớp|người qua đường|khách qua đường|người dân|thị dân|dân chúng|quần chúng|đám đông|người vây xem|khán giả|người xem|mọi người|thành viên|bảo vệ|bảo an|an ninh|cảnh sát|thị vệ|hộ vệ|binh lính|lính|binh sĩ|nhân viên(?: cửa hàng)?|phục vụ|bồi bàn|tài xế|bác sĩ|y tá|tiểu nhị|tạp dịch|đệ tử vô danh|người lạ|kẻ lạ mặt|người bí ẩn|ai đó)(?:\\s+(?:lớp\\s+\\S+|số\\s+\\d+|\\d+|[a-z]))?$',
+    '^(?:thiếu nữ|thiếu niên|cô gái|chàng trai|người đàn ông|người phụ nữ|cậu bé|cô bé|nam tử|nữ tử)\\s+(?:tóc|mặc|áo|váy|quần)\\s+\\S+(?:\\s+\\S+)?$',
+    '^(?:con\\s+)?(?:mèo|chó)(?:\\s+(?:đen|trắng|vàng|mướp|hoang|lạc|cam))?$'
+].join('|'), 'iu');
+
+// Từ khóa quan hệ thù địch / thân thiện tiếng Việt (khớp nguyên từ)
+const VI_HOSTILE_RE = /(?<![\p{L}])(?:kẻ thù|thù địch|cừu địch|cừu hận|thù hận|thù|địch|đối địch|giết|sát hại|hận|căm hận|phản bội)(?![\p{L}])/iu;
+const VI_FRIENDLY_RE = /(?<![\p{L}])(?:đồng minh|minh hữu|liên minh|bạn bè|bằng hữu|bạn thân|bạn|yêu|người yêu|tin tưởng|tín nhiệm|thân mật|thân thiết)(?![\p{L}])/iu;
+
 export function isGenericMobEntityName(name, category = 'character') {
     if (category !== 'character') return false;
     const clean = String(name || '').trim();
     if (!clean) return true;
-    return GENERIC_MOB_RE.test(clean);
+    return GENERIC_MOB_RE.test(clean) || GENERIC_MOB_VI_RE.test(clean.normalize('NFC'));
 }
 
-// set_state 字段名归一：把副模型自由发挥的各种英文/复合/临时键名收敛到 5 个标准槽位，
-// 防止同一角色「当前状态」堆积十几个互不覆盖的僵尸键。
+// Chuẩn hóa tên field của set_state: dồn đủ loại tên khóa tiếng Anh/ghép/tạm thời do model phụ tự đặt về 5 slot chuẩn,
+// tránh cùng một nhân vật có "Trạng thái hiện tại" chồng chất hàng chục khóa xác sống không ghi đè lẫn nhau.
 const STATE_FIELD_ALIASES = Object.freeze({
-    status: '状态', state: '状态', current: '状态', current_status: '状态', 现状: '状态', 当前状态: '状态',
-    处境: '状态', 当前行动: '状态', 去向: '状态', 精神状态: '状态', 情绪: '状态', 心理: '状态',
-    联系状态: '状态', 联络记录: '状态', 认知: '状态', 关系认知: '状态', 记忆: '状态',
-    身份: '状态', identity: '状态', form: '状态', 形态: '状态',
-    health: '身体状况', 身体: '身体状况', 体况: '身体状况', 伤情: '身体状况', 健康: '身体状况',
-    location: '所在地', 位置: '所在地', 住所: '所在地', 住处: '所在地',
-    goal: '目标', 计划: '目标', 志向: '目标', 报名: '目标', 考试报名: '目标', 研修会: '目标',
-    progress: '进度', 战绩: '进度', 棋力: '进度', 棋力档位: '进度', 棋力升档进度: '进度',
-    升档进度: '进度', 棋力与战绩: '进度', '战绩/升档进度': '进度', 资产: '进度', 资产现金: '进度',
-    赌约: '进度', 暂存约定: '进度', 约定数: '进度',
-    持有牌: '进度', 持有物: '进度', 账册: '进度', 同意书: '进度', 约定: '进度'
+    status: 'Trạng thái', state: 'Trạng thái', current: 'Trạng thái', current_status: 'Trạng thái', 现状: 'Trạng thái', 当前状态: 'Trạng thái',
+    处境: 'Trạng thái', 当前行动: 'Trạng thái', 去向: 'Trạng thái', 精神状态: 'Trạng thái', 情绪: 'Trạng thái', 心理: 'Trạng thái',
+    联系状态: 'Trạng thái', 联络记录: 'Trạng thái', 认知: 'Trạng thái', 关系认知: 'Trạng thái', 记忆: 'Trạng thái',
+    身份: 'Trạng thái', identity: 'Trạng thái', form: 'Trạng thái', 形态: 'Trạng thái',
+    health: 'Thể trạng', 身体: 'Thể trạng', 体况: 'Thể trạng', 伤情: 'Thể trạng', 健康: 'Thể trạng',
+    location: 'Vị trí', 位置: 'Vị trí', 住所: 'Vị trí', 住处: 'Vị trí',
+    goal: 'Mục tiêu', 计划: 'Mục tiêu', 志向: 'Mục tiêu', 报名: 'Mục tiêu', 考试报名: 'Mục tiêu', 研修会: 'Mục tiêu',
+    progress: 'Tiến độ', 战绩: 'Tiến độ', 棋力: 'Tiến độ', 棋力档位: 'Tiến độ', 棋力升档进度: 'Tiến độ',
+    升档进度: 'Tiến độ', 棋力与战绩: 'Tiến độ', '战绩/升档进度': 'Tiến độ', 资产: 'Tiến độ', 资产现金: 'Tiến độ',
+    赌约: 'Tiến độ', 暂存约定: 'Tiến độ', 约定数: 'Tiến độ',
+    持有牌: 'Tiến độ', 持有物: 'Tiến độ', 账册: 'Tiến độ', 同意书: 'Tiến độ', 约定: 'Tiến độ',
+    // Khóa tiếng Việt (tra theo chữ thường): 5 slot chuẩn ánh xạ về chính nó + các đồng nghĩa thường gặp
+    'trạng thái': 'Trạng thái', 'tình trạng': 'Trạng thái', 'hiện trạng': 'Trạng thái', 'trạng thái hiện tại': 'Trạng thái',
+    'tâm trạng': 'Trạng thái', 'cảm xúc': 'Trạng thái', 'tâm lý': 'Trạng thái', 'tinh thần': 'Trạng thái', 'hành tung': 'Trạng thái',
+    'thân phận': 'Trạng thái', 'danh tính': 'Trạng thái', 'hình thái': 'Trạng thái', 'nhận thức': 'Trạng thái', 'ký ức': 'Trạng thái',
+    'thể trạng': 'Thể trạng', 'sức khỏe': 'Thể trạng', 'sức khoẻ': 'Thể trạng', 'thương tích': 'Thể trạng', 'vết thương': 'Thể trạng',
+    'thân thể': 'Thể trạng', 'cơ thể': 'Thể trạng', 'thương thế': 'Thể trạng',
+    'vị trí': 'Vị trí', 'địa điểm': 'Vị trí', 'nơi ở': 'Vị trí', 'chỗ ở': 'Vị trí', 'chỗ đứng': 'Vị trí', 'nơi': 'Vị trí',
+    'mục tiêu': 'Mục tiêu', 'kế hoạch': 'Mục tiêu', 'chí hướng': 'Mục tiêu', 'dự định': 'Mục tiêu', 'đăng ký': 'Mục tiêu',
+    'tiến độ': 'Tiến độ', 'thành tích': 'Tiến độ', 'chiến tích': 'Tiến độ', 'tài sản': 'Tiến độ', 'vật sở hữu': 'Tiến độ',
+    'ước hẹn': 'Tiến độ', 'giao ước': 'Tiến độ', 'cá cược': 'Tiến độ', 'tu vi': 'Tiến độ', 'cảnh giới': 'Tiến độ'
 });
 export function canonicalStateField(field) {
-    const raw = String(field || '状态').trim();
+    const raw = String(field || 'Trạng thái').trim().normalize('NFC');
     const mapped = STATE_FIELD_ALIASES[raw.toLowerCase()] || STATE_FIELD_ALIASES[raw];
     if (mapped) return mapped;
-    // 含斜杠或过长的临时复合键名统一收口到「状态」，防止新僵尸键蔓延
-    if (raw.includes('/') || raw.length > 6) return '状态';
+    // Tên khóa ghép tạm thời có dấu gạch chéo hoặc quá dài đều dồn về "Trạng thái", tránh khóa xác sống mới lan ra
+    // (chữ Hán đo theo số ký tự > 6; khóa Latin/tiếng Việt đo theo số từ > 3 vì mỗi âm tiết dài nhiều ký tự)
+    if (raw.includes('/')) return 'Trạng thái';
+    if (/[\u3400-\u9fff]/.test(raw) ? raw.length > 6 : raw.split(/\s+/).length > 3) return 'Trạng thái';
     return raw;
 }
 
@@ -175,7 +199,7 @@ export async function mergeChangeset({
         if (a && c) canonicalMap.set(a, c);
     }
 
-    // 建现有页面索引（按 pageId 和 title / aliases 反查 relPath）
+    // Dựng chỉ mục trang hiện có (tra ngược relPath theo pageId và title / aliases)
     const pageIdToPath = new Map();
     const aliasToCanonicalTitle = new Map(canonicalMap);
     const existingLocationTitles = [];
@@ -196,7 +220,7 @@ export async function mergeChangeset({
             }
         }
     }
-    // 按长度降序优先匹配更具体的一级主地点
+    // Sắp theo độ dài giảm dần để ưu tiên khớp địa điểm chính cấp một cụ thể hơn
     existingLocationTitles.sort((a, b) => b.length - a.length);
 
     const resolveName = (raw, categoryHint = '') => {
@@ -213,7 +237,7 @@ export async function mergeChangeset({
     const isBlacklisted = (name) => blacklist.has(String(name || '').trim().toLowerCase());
 
     const protectedLogs = [];
-    const changeLog = []; // 供待审 Diff 与风险分析使用
+    const changeLog = []; // Dùng cho Diff chờ duyệt và phân tích rủi ro
     const parsedCache = new Map(); // relPath -> parsedPage
 
     const loadOrCreateEntity = (rawName, category = 'character', meta = {}) => {
@@ -224,14 +248,14 @@ export async function mergeChangeset({
 
         if (!relPath) {
             if (isGenericMobEntityName(name, category)) {
-                protectedLogs.push(`跳过无名路人/群体实体自动建页：${name}`);
+                protectedLogs.push(`Bỏ qua tự lập trang cho thực thể người qua đường/nhóm vô danh: ${name}`);
                 return null;
             }
             relPath = buildRelPath(category, name);
             const md = category === 'character'
                 ? createCharacterTemplate({
                     title: name,
-                    summary: meta.summary || `${name} 档案`,
+                    summary: meta.summary || `${name} - hồ sơ`,
                     aliases: meta.aliases || [],
                     status: 'alive',
                     firstFloor: meta.first_floor || floorRange[0],
@@ -240,7 +264,7 @@ export async function mergeChangeset({
                 : createGenericEntityTemplate({
                     title: name,
                     category,
-                    summary: meta.summary || `${name} 词条`,
+                    summary: meta.summary || `${name} - mục từ`,
                     aliases: meta.aliases || [],
                     firstFloor: meta.first_floor || floorRange[0],
                     updatedThrough: floorRange[1]
@@ -268,7 +292,7 @@ export async function mergeChangeset({
         return parsedCache.get(relPath);
     };
 
-    // 1. 处理 new_entities（跳过黑名单，地点自动做一级主地点粒度收敛，已存在则合并别名）
+    // 1. Xử lý new_entities (bỏ qua danh sách đen, địa điểm tự gộp về độ chi tiết địa điểm chính cấp một, đã tồn tại thì hợp nhất biệt danh)
     for (const ne of changeset.new_entities || []) {
         const canonical = resolveName(ne.name, ne.category);
         if (!canonical || isBlacklisted(canonical)) continue;
@@ -278,7 +302,7 @@ export async function mergeChangeset({
             existingLocationTitles.push(entry.name);
         }
         if (isPageLocked(entry.page)) {
-            protectedLogs.push(`整页已锁定，跳过新实体元数据合并：${entry.name}`);
+            protectedLogs.push(`Cả trang đã khóa, bỏ qua hợp nhất metadata thực thể mới: ${entry.name}`);
             continue;
         }
         const aliasSet = new Set(entry.page.frontmatter.aliases || []);
@@ -293,7 +317,7 @@ export async function mergeChangeset({
         addSourceIfMissing(entry.page, rawRelPath);
     }
 
-    // 2. 处理 events —— 核心代码级防全知推导 & 非事实物理隔离
+    // 2. Xử lý events —— chống suy diễn toàn tri ở tầng code & cách ly vật lý phi sự thật
     const timelineLines = [];
     for (const ev of changeset.events || []) {
         const fl = normalizeBatchFloor(ev.floor, floorRange);
@@ -304,8 +328,8 @@ export async function mergeChangeset({
         const summaryStr = String(ev.summary || '');
 
         if (ev.reality === 'fact') {
-            // 防全知推导：仅写入当时真正在场的 witnesses；同时当多人在场(>=3人)且有明确 actors 时，
-            // 仅写入核心当事人或摘要中明确提及正名/别名的在场角色，避免无关旁观者页被他人事件填满。
+            // Chống suy diễn toàn tri: chỉ ghi vào witnesses thực sự có mặt lúc đó; đồng thời khi có nhiều người (>=3) và có actors rõ ràng,
+            // chỉ ghi vào người trong cuộc chính hoặc nhân vật có mặt được nhắc rõ tên chính/biệt danh trong tóm tắt, tránh trang của người đứng xem không liên quan bị chuyện của người khác lấp đầy.
             const filterBystanders = witnesses.length >= 3 && actors.length > 0;
             for (const wName of witnesses) {
                 if (filterBystanders && !actorSet.has(wName)) {
@@ -317,27 +341,27 @@ export async function mergeChangeset({
                 }
                 const entry = loadOrCreateEntity(wName, 'character', { first_floor: fl });
                 if (!entry) continue;
-                if (isSectionLocked(entry.page, '已知事实')) {
-                    protectedLogs.push(`小节已锁定，跳过写入 [${entry.name}##已知事实]：F${fl}`);
+                if (isSectionLocked(entry.page, 'Sự thật đã biết')) {
+                    protectedLogs.push(`Tiểu mục đã khóa, bỏ qua ghi vào [${entry.name}##Sự thật đã biết]: F${fl}`);
                     continue;
                 }
-                const sec = ensureSection(entry.page, '已知事实');
+                const sec = ensureSection(entry.page, 'Sự thật đã biết');
                 appendUniqueBullet(sec, `[F${fl}] ${ev.summary}${cite}`);
                 entry.page.frontmatter.updated_through = Math.max(Number(entry.page.frontmatter.updated_through || 0), fl);
                 addSourceIfMissing(entry.page, rawRelPath);
             }
             timelineLines.push(`[F${fl}] ${ev.summary}${cite}`);
         } else {
-            // dream / imagination / lie / rumor / flashback 强制隔离至「## 非事实记录」，绝不混入事实区！
+            // dream / imagination / lie / rumor / flashback bắt buộc cách ly vào "## Ghi chép phi sự thật", tuyệt không trộn vào vùng sự thật!
             const targetNames = actors.length > 0 ? actors : witnesses;
             for (const tName of targetNames) {
                 const entry = loadOrCreateEntity(tName, 'character', { first_floor: fl });
                 if (!entry) continue;
-                if (isSectionLocked(entry.page, '非事实记录')) {
-                    protectedLogs.push(`小节已锁定，跳过写入 [${entry.name}##非事实记录]：F${fl}`);
+                if (isSectionLocked(entry.page, 'Ghi chép phi sự thật')) {
+                    protectedLogs.push(`Tiểu mục đã khóa, bỏ qua ghi vào [${entry.name}##Ghi chép phi sự thật]: F${fl}`);
                     continue;
                 }
-                const sec = ensureSection(entry.page, '非事实记录');
+                const sec = ensureSection(entry.page, 'Ghi chép phi sự thật');
                 appendUniqueBullet(sec, `[F${fl}][${ev.reality}] ${ev.summary}${cite}`);
                 entry.page.frontmatter.updated_through = Math.max(Number(entry.page.frontmatter.updated_through || 0), fl);
                 addSourceIfMissing(entry.page, rawRelPath);
@@ -345,7 +369,7 @@ export async function mergeChangeset({
         }
     }
 
-    // 3. 处理 entity_ops（精准定位到指定小节并受 🔒 锁保护）
+    // 3. Xử lý entity_ops (định vị chính xác tới tiểu mục chỉ định và được khóa 🔒 bảo vệ)
     const riskSignals = [];
     for (const op of changeset.entity_ops || []) {
         const canonical = resolveName(op.entity);
@@ -356,13 +380,13 @@ export async function mergeChangeset({
         const cite = makeCiteTag(rawRelPath, fl);
 
         if (isPageLocked(entry.page)) {
-            protectedLogs.push(`整页已锁定，跳过指令 ${op.op}：${entry.name}`);
+            protectedLogs.push(`Cả trang đã khóa, bỏ qua lệnh ${op.op}: ${entry.name}`);
             continue;
         }
 
-        // 区间重编加固：状态类指令写的是「那个时点」的值，绝不能覆盖最新进度里的当前状态
+        // Gia cố khi biên soạn lại một khoảng: lệnh loại trạng thái ghi giá trị "tại thời điểm đó", tuyệt đối không được ghi đè trạng thái hiện tại theo tiến độ mới nhất
         if (recompileRange && (op.op === 'set_status' || op.op === 'set_state' || op.op === 'set_relation')) {
-            protectedLogs.push(`区间重编跳过状态类指令 ${op.op}：${entry.name}（当前状态以最新进度为准，不被旧区间回滚）`);
+            protectedLogs.push(`Biên soạn lại khoảng: bỏ qua lệnh loại trạng thái ${op.op}: ${entry.name} (trạng thái hiện tại lấy theo tiến độ mới nhất, không bị khoảng cũ kéo lùi)`);
             continue;
         }
 
@@ -370,10 +394,10 @@ export async function mergeChangeset({
             const oldStatus = entry.page.frontmatter.status || 'alive';
             const newStatus = op.value.toLowerCase();
             if (!VALID_ENTITY_STATUSES.has(newStatus)) {
-                // 副模型常把常规状态误填为 set_status：静默自动转写入「当前状态」槽位，不刷屏且不污染生死枚举
-                if (!isSectionLocked(entry.page, '当前状态')) {
-                    const sec = ensureSection(entry.page, '当前状态');
-                    upsertKeyedBullet(sec, '状态：', `状态：${op.value}（F${fl}）${cite}`);
+                // Model phụ hay điền nhầm trạng thái thông thường vào set_status: âm thầm tự chuyển sang slot "Trạng thái hiện tại", không spam cảnh báo và không làm bẩn enum sống/chết
+                if (!isSectionLocked(entry.page, 'Trạng thái hiện tại')) {
+                    const sec = ensureSection(entry.page, 'Trạng thái hiện tại');
+                    upsertKeyedBullet(sec, 'Trạng thái: ', `Trạng thái: ${op.value} (F${fl})${cite}`);
                 }
             } else if (oldStatus !== newStatus) {
                 entry.page.frontmatter.status = newStatus;
@@ -382,68 +406,68 @@ export async function mergeChangeset({
                     riskSignals.push({
                         kind: 'deathOrMissing',
                         entity: entry.name,
-                        detail: `${entry.name} 状态变更为 ${newStatus}（原：${oldStatus}）`
+                        detail: `${entry.name} đổi trạng thái thành ${newStatus} (trước đó: ${oldStatus})`
                     });
                 }
             }
         } else if (op.op === 'set_state') {
-            if (isSectionLocked(entry.page, '当前状态')) {
-                protectedLogs.push(`小节已锁定，跳过更新 [${entry.name}##当前状态]`);
+            if (isSectionLocked(entry.page, 'Trạng thái hiện tại')) {
+                protectedLogs.push(`Tiểu mục đã khóa, bỏ qua cập nhật [${entry.name}##Trạng thái hiện tại]`);
                 continue;
             }
-            const sec = ensureSection(entry.page, '当前状态');
+            const sec = ensureSection(entry.page, 'Trạng thái hiện tại');
             const field = canonicalStateField(op.field);
-            upsertKeyedBullet(sec, `${field}：`, `${field}：${op.value}（F${fl}）${cite}`);
+            upsertKeyedBullet(sec, `${field}: `, `${field}: ${op.value} (F${fl})${cite}`);
         } else if (op.op === 'set_core') {
-            if (isSectionLocked(entry.page, '核心设定')) {
-                protectedLogs.push(`小节已锁定，跳过更新 [${entry.name}##核心设定]`);
+            if (isSectionLocked(entry.page, 'Thiết lập cốt lõi')) {
+                protectedLogs.push(`Tiểu mục đã khóa, bỏ qua cập nhật [${entry.name}##Thiết lập cốt lõi]`);
                 continue;
             }
-            const sec = ensureSection(entry.page, '核心设定');
+            const sec = ensureSection(entry.page, 'Thiết lập cốt lõi');
             appendUniqueBullet(sec, `${op.value}${cite}`);
         } else if (op.op === 'set_relation') {
-            if (isSectionLocked(entry.page, '人际关系')) {
-                protectedLogs.push(`小节已锁定，跳过更新 [${entry.name}##人际关系]`);
+            if (isSectionLocked(entry.page, 'Quan hệ nhân vật')) {
+                protectedLogs.push(`Tiểu mục đã khóa, bỏ qua cập nhật [${entry.name}##Quan hệ nhân vật]`);
                 continue;
             }
             const target = resolveName(op.target);
             if (!target) continue;
-            const sec = ensureSection(entry.page, '人际关系');
+            const sec = ensureSection(entry.page, 'Quan hệ nhân vật');
             const prevItems = parseSectionBullets(sec.content);
-            const prefix = `[[${target}]]：`;
+            const prefix = `[[${target}]]: `;
             const oldLine = prevItems.find((x) => x.startsWith(prefix)) || '';
-            upsertKeyedBullet(sec, prefix, `${prefix}${op.value}（F${fl}）${cite}`);
-            // 检测敌友反转风险
-            const wasHostile = /敌|仇|杀|恨|背叛/.test(oldLine);
-            const wasFriendly = /盟|友|爱|信任|亲密|师/.test(oldLine);
-            const nowHostile = /敌|仇|杀|恨|背叛|决裂/.test(op.value);
-            const nowFriendly = /盟|友|爱|信任|亲密|和解/.test(op.value);
+            upsertKeyedBullet(sec, prefix, `${prefix}${op.value} (F${fl})${cite}`);
+            // Phát hiện rủi ro quan hệ đảo chiều địch/bạn
+            const wasHostile = /敌|仇|杀|恨|背叛/.test(oldLine) || VI_HOSTILE_RE.test(oldLine);
+            const wasFriendly = /盟|友|爱|信任|亲密|师/.test(oldLine) || VI_FRIENDLY_RE.test(oldLine) || /(?<![\p{L}])(?:sư phụ|sư tôn|đồ đệ|sư đồ)(?![\p{L}])/iu.test(oldLine);
+            const nowHostile = /敌|仇|杀|恨|背叛|决裂/.test(op.value) || VI_HOSTILE_RE.test(op.value) || /(?<![\p{L}])đoạn tuyệt(?![\p{L}])/iu.test(op.value);
+            const nowFriendly = /盟|友|爱|信任|亲密|和解/.test(op.value) || VI_FRIENDLY_RE.test(op.value) || /(?<![\p{L}])hòa giải(?![\p{L}])/iu.test(op.value);
             if ((wasFriendly && nowHostile) || (wasHostile && nowFriendly)) {
                 riskSignals.push({
                     kind: 'relationFlip',
                     entity: entry.name,
-                    detail: `${entry.name} 与 ${target} 关系发生反转：${op.value}`
+                    detail: `${entry.name} và ${target} đảo chiều quan hệ: ${op.value}`
                 });
             }
         } else if (op.op === 'add_hearsay') {
-            if (isSectionLocked(entry.page, '认知边界')) {
-                protectedLogs.push(`小节已锁定，跳过写入 [${entry.name}##认知边界]`);
+            if (isSectionLocked(entry.page, 'Ranh giới nhận thức')) {
+                protectedLogs.push(`Tiểu mục đã khóa, bỏ qua ghi vào [${entry.name}##Ranh giới nhận thức]`);
                 continue;
             }
-            const sec = ensureSection(entry.page, '认知边界');
-            const fromWho = op.from ? resolveName(op.from) : '未知来源';
-            appendUniqueBullet(sec, `[F${fl}][转述自:${fromWho}] ${op.value}${cite}`);
+            const sec = ensureSection(entry.page, 'Ranh giới nhận thức');
+            const fromWho = op.from ? resolveName(op.from) : 'Nguồn không rõ';
+            appendUniqueBullet(sec, `[F${fl}][thuật lại từ: ${fromWho}] ${op.value}${cite}`);
         } else if (op.op === 'add_secret') {
-            if (isSectionLocked(entry.page, '秘密')) {
-                protectedLogs.push(`小节已锁定，跳过写入 [${entry.name}##秘密]`);
+            if (isSectionLocked(entry.page, 'Bí mật')) {
+                protectedLogs.push(`Tiểu mục đã khóa, bỏ qua ghi vào [${entry.name}##Bí mật]`);
                 continue;
             }
-            const sec = ensureSection(entry.page, '秘密');
+            const sec = ensureSection(entry.page, 'Bí mật');
             appendUniqueBullet(sec, `[F${fl}] ${op.value}${cite}`);
             riskSignals.push({
                 kind: 'secretChanged',
                 entity: entry.name,
-                detail: `${entry.name} 新增或变更核心秘密：${op.value.slice(0, 60)}`
+                detail: `${entry.name} thêm mới hoặc thay đổi bí mật cốt lõi: ${op.value.slice(0, 60)}`
             });
         }
 
@@ -451,78 +475,78 @@ export async function mergeChangeset({
         addSourceIfMissing(entry.page, rawRelPath);
     }
 
-    // 4. 更新 wiki/_meta/state.md、timeline.md、foreshadowing.md 与新建本幕摘要页
-    const statePage = loadExistingMeta('wiki/_meta/state.md', '当前场景状态快照');
+    // 4. Cập nhật wiki/_meta/state.md, timeline.md, foreshadowing.md và tạo trang tóm tắt màn này
+    const statePage = loadExistingMeta('wiki/_meta/state.md', 'Ảnh chụp trạng thái cảnh hiện tại');
     if (recompileRange && statePage) {
-        protectedLogs.push('区间重编：跳过当前场景快照(state.md)更新，场景以最新进度为准');
+        protectedLogs.push('Biên soạn lại khoảng: bỏ qua cập nhật ảnh chụp cảnh hiện tại (state.md), cảnh lấy theo tiến độ mới nhất');
     }
     if (statePage && !recompileRange && !isPageLocked(statePage)) {
-        const timeSec = ensureSection(statePage, '当前时间与地点');
-        if (!isSectionLocked(statePage, '当前时间与地点')) {
+        const timeSec = ensureSection(statePage, 'Thời gian và địa điểm hiện tại');
+        if (!isSectionLocked(statePage, 'Thời gian và địa điểm hiện tại')) {
             const locText = (changeset.locations || []).map((l) => {
                 const normLoc = resolveName(l, 'location');
                 const exists = pageIdToPath.has(normalizePageId(normLoc));
-                return exists ? (normLoc === l ? `[[${normLoc}]]` : `[[${normLoc}]]（${l}）`) : l;
-            }).join('、') || '未知';
-            const timeText = changeset.story_time?.end || changeset.story_time?.start || '延续前文';
+                return exists ? (normLoc === l ? `[[${normLoc}]]` : `[[${normLoc}]] (${l})`) : l;
+            }).join(', ') || 'Chưa rõ';
+            const timeText = changeset.story_time?.end || changeset.story_time?.start || 'Tiếp nối đoạn trước';
             timeSec.content = formatSectionBullets([
-                `剧情时间：${timeText}`,
-                `当前地点：${locText}`,
-                `覆盖楼层：F${floorRange[0]}-F${floorRange[1]}`
+                `Thời gian cốt truyện: ${timeText}`,
+                `Địa điểm hiện tại: ${locText}`,
+                `Phạm vi tầng: F${floorRange[0]}-F${floorRange[1]}`
             ]);
         }
-        const castSec = ensureSection(statePage, '当前在场角色');
-        if (!isSectionLocked(statePage, '当前在场角色') && changeset.active_cast?.length) {
+        const castSec = ensureSection(statePage, 'Nhân vật có mặt hiện tại');
+        if (!isSectionLocked(statePage, 'Nhân vật có mặt hiện tại') && changeset.active_cast?.length) {
             const castList = Array.from(new Set(changeset.active_cast.map(resolveName).filter((n) => n && !isBlacklisted(n))));
             castSec.content = formatSectionBullets(castList.map((n) => `[[${n}]]`));
         }
-        const evSec = ensureSection(statePage, '进行中事件');
-        if (!isSectionLocked(statePage, '进行中事件') && changeset.episode_summary) {
+        const evSec = ensureSection(statePage, 'Sự kiện đang diễn ra');
+        if (!isSectionLocked(statePage, 'Sự kiện đang diễn ra') && changeset.episode_summary) {
             evSec.content = `- ${changeset.episode_summary.slice(0, 260)}`;
         }
         statePage.frontmatter.updated_through = floorRange[1];
         addSourceIfMissing(statePage, rawRelPath);
     }
 
-    const timelinePage = loadExistingMeta('wiki/_meta/timeline.md', '编年史时间线');
+    const timelinePage = loadExistingMeta('wiki/_meta/timeline.md', 'Dòng thời gian biên niên');
     if (timelinePage && !isPageLocked(timelinePage) && timelineLines.length > 0) {
-        const sec = ensureSection(timelinePage, '事件年表');
-        if (!isSectionLocked(timelinePage, '事件年表')) {
+        const sec = ensureSection(timelinePage, 'Niên biểu sự kiện');
+        if (!isSectionLocked(timelinePage, 'Niên biểu sự kiện')) {
             for (const line of timelineLines) appendUniqueBullet(sec, line);
         }
         timelinePage.frontmatter.updated_through = floorRange[1];
     }
 
-    const fsPage = loadExistingMeta('wiki/_meta/foreshadowing.md', '伏笔与未解悬念追踪');
+    const fsPage = loadExistingMeta('wiki/_meta/foreshadowing.md', 'Theo dõi phục bút và nghi vấn chưa giải');
     if (fsPage && !recompileRange && !isPageLocked(fsPage) && (changeset.foreshadowing_ops || []).length > 0) {
-        const openSec = ensureSection(fsPage, '未回收伏笔');
-        const resolvedSec = ensureSection(fsPage, '已回收伏笔');
+        const openSec = ensureSection(fsPage, 'Phục bút chưa thu hồi');
+        const resolvedSec = ensureSection(fsPage, 'Phục bút đã thu hồi');
         for (const fop of changeset.foreshadowing_ops) {
             const fFloor = normalizeBatchFloor(fop.floor, floorRange);
             const cite = makeCiteTag(rawRelPath, fFloor);
-            if (fop.op === 'open' && !isSectionLocked(fsPage, '未回收伏笔')) {
+            if (fop.op === 'open' && !isSectionLocked(fsPage, 'Phục bút chưa thu hồi')) {
                 appendUniqueBullet(openSec, `[${fop.id}][F${fFloor}] ${fop.text}${cite}`);
             } else if (fop.op === 'resolve') {
-                if (!isSectionLocked(fsPage, '未回收伏笔')) {
+                if (!isSectionLocked(fsPage, 'Phục bút chưa thu hồi')) {
                     const remain = parseSectionBullets(openSec.content).filter((l) => !l.includes(`[${fop.id}]`));
                     openSec.content = formatSectionBullets(remain);
                 }
-                if (!isSectionLocked(fsPage, '已回收伏笔')) {
-                    appendUniqueBullet(resolvedSec, `[${fop.id}][回收于F${fFloor}] ${fop.text}${cite}`);
+                if (!isSectionLocked(fsPage, 'Phục bút đã thu hồi')) {
+                    appendUniqueBullet(resolvedSec, `[${fop.id}][thu hồi ở F${fFloor}] ${fop.text}${cite}`);
                 }
             }
         }
         fsPage.frontmatter.updated_through = floorRange[1];
     }
 
-    // 新建本幕摘要页 wiki/episodes/ep-XXXX-YYYY.md
+    // Tạo trang tóm tắt màn này wiki/episodes/ep-XXXX-YYYY.md
     const epRelPath = `wiki/episodes/ep-${padFloor(floorRange[0])}-${padFloor(floorRange[1])}.md`;
     const epBatchId = makeBatchId(floorRange[0], floorRange[1]);
     const epMd = serializePageMarkdown({
         frontmatter: {
-            title: `幕摘要 ${epBatchId}`,
+            title: `Tóm tắt màn ${epBatchId}`,
             category: 'episode',
-            summary: (changeset.episode_summary || `${epBatchId} 剧情记录`).slice(0, 100),
+            summary: (changeset.episode_summary || `${epBatchId} - ghi chép cốt truyện`).slice(0, 100),
             tags: ['episode'],
             first_floor: floorRange[0],
             updated_through: floorRange[1],
@@ -531,24 +555,24 @@ export async function mergeChangeset({
         intro: '',
         sections: [
             {
-                heading: '本幕概况',
+                heading: 'Khái quát màn này',
                 locked: false,
                 content: formatSectionBullets([
-                    `时间跨度：${changeset.story_time?.start || '?'} → ${changeset.story_time?.end || '?'}`,
-                    `涉及地点：${(changeset.locations || []).map((l) => {
+                    `Khoảng thời gian: ${changeset.story_time?.start || '?'} → ${changeset.story_time?.end || '?'}`,
+                    `Địa điểm liên quan: ${(changeset.locations || []).map((l) => {
                         const normLoc = resolveName(l, 'location');
                         return pageIdToPath.has(normalizePageId(normLoc)) ? `[[${normLoc}]]` : l;
-                    }).join('、') || '未记录'}`,
-                    `在场角色：${(changeset.active_cast || []).map((c) => `[[${resolveName(c)}]]`).join('、') || '未记录'}`
+                    }).join(', ') || 'Chưa ghi nhận'}`,
+                    `Nhân vật có mặt: ${(changeset.active_cast || []).map((c) => `[[${resolveName(c)}]]`).join(', ') || 'Chưa ghi nhận'}`
                 ])
             },
             {
-                heading: '客观剧情摘要',
+                heading: 'Tóm tắt cốt truyện khách quan',
                 locked: false,
-                content: changeset.episode_summary || '本批无显著主线变动。'
+                content: changeset.episode_summary || 'Lô này không có biến động tuyến chính đáng kể.'
             },
             {
-                heading: '关键事件索引',
+                heading: 'Chỉ mục sự kiện then chốt',
                 locked: false,
                 content: formatSectionBullets(timelineLines)
             }
@@ -556,18 +580,18 @@ export async function mergeChangeset({
     });
     nextFiles[epRelPath] = epMd;
 
-    // 5. 预算超限只「标记」，不在写入路径里折叠/压缩（解耦，见 src/write-path/compactor.js）：
-    // 以前这里会当场把旧事实有损压成一句归档，还串行调用副模型润色，是 Step 2 耗时的主因，
-    // 且压缩发生在入库前，细节一旦压没就再也找不回来，违背「长上下文不丢细节」的初衷。
-    // 现在写入只管忠实写入；哪页超了哪页的预算只记入 overBudgetPages，
-    // 由独立的预算整理组件在写完之后处理（搬家到归档页，不删原文）。
+    // 5. Vượt ngân sách chỉ "đánh dấu", không gấp/nén ngay trên đường ghi (tách rời, xem src/write-path/compactor.js):
+    // trước đây chỗ này nén mất mát sự thật cũ thành một câu lưu trữ ngay tại chỗ, lại gọi tuần tự model phụ để trau chuốt, là nguyên nhân chính khiến Step 2 chậm,
+    // và việc nén diễn ra trước khi nhập kho, chi tiết đã bị nén mất thì không bao giờ tìm lại được, trái với mục tiêu ban đầu "ngữ cảnh dài không mất chi tiết".
+    // Giờ việc ghi chỉ lo ghi trung thực; trang nào vượt ngân sách thì chỉ ghi vào overBudgetPages,
+    // để thành phần chỉnh lý ngân sách độc lập xử lý sau khi ghi xong (chuyển sang trang lưu trữ, không xóa nguyên văn).
     const overBudgetPages = [];
     {
         const characterTiers = settings?.injection?.characterTiers;
         for (const [relPath, page] of parsedCache.entries()) {
             if (page.frontmatter.category !== 'character') continue;
             const tierCfg = resolveCharacterTierConfig(page.frontmatter.tier, characterTiers);
-            const factSec = page.sections.find((s) => s.heading === '已知事实');
+            const factSec = page.sections.find((s) => s.heading === 'Sự thật đã biết');
             if (!factSec) continue;
             const count = parseSectionBullets(factSec.content || '').length;
             if (count > tierCfg.foldFacts) {
@@ -576,9 +600,9 @@ export async function mergeChangeset({
         }
     }
 
-    // 6. 写回所有修改过的页面（不再为任意临时 [[双链]] 自动拉出空壳桩页，避免一个房间/操场被拆成 5 个空页）
-    // 写回前把「已知事实 / 事件年表」按楼层号升序排好：重编旧区间时新事实是追加在末尾的，
-    // 不排序的话页面里就会出现 1-80、100-620、80-100 这种乱序（按楼层 cite 排，无标记行保持原相对顺序置后）
+    // 6. Ghi lại mọi trang đã sửa (không còn tự kéo ra trang gốc rỗng cho mọi [[liên kết đôi]] tạm thời, tránh một căn phòng/sân trường bị tách thành 5 trang rỗng)
+    // Trước khi ghi lại, sắp "Sự thật đã biết / Niên biểu sự kiện" theo số tầng tăng dần: khi biên soạn lại khoảng cũ, sự thật mới được nối vào cuối,
+    // nếu không sắp thì trang sẽ lộn xộn kiểu 1-80, 100-620, 80-100 (sắp theo cite tầng, dòng không có mốc giữ nguyên thứ tự tương đối và xếp sau)
     const floorKeyOf = (line) => {
         const m = String(line).match(/\[F(\d+)/) || String(line).match(/#F(\d+)/);
         return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
@@ -593,15 +617,15 @@ export async function mergeChangeset({
         sec.content = formatSectionBullets(decorated.map((d) => d.b));
     };
     for (const [relPath, page] of parsedCache.entries()) {
-        sortSectionByFloor(page, '已知事实');
-        sortSectionByFloor(page, '事件年表');
+        sortSectionByFloor(page, 'Sự thật đã biết');
+        sortSectionByFloor(page, 'Niên biểu sự kiện');
         nextFiles[relPath] = serializePageMarkdown(page);
     }
 
-    // 6.5 正文内联双链别名归一：[[别名]] -> [[正名]]。
-    // 副模型常在事实正文里写 [[小雪]] / [[半枚残玉]] 这类别名双链，若不归一，
-    // WASM wiki_lint 只按页标题精确匹配，会把它们全报成 BROKEN_LINK。
-    // 只改写能被别名表（页标题 / frontmatter aliases / 强制正名表）确定的链接，未知链接原样保留。
+    // 6.5 Chuẩn hóa biệt danh trong liên kết đôi nội tuyến của thân văn: [[biệt danh]] -> [[tên chính]].
+    // Model phụ hay viết liên kết đôi bằng biệt danh kiểu [[Tiểu Tuyết]] / [[nửa mảnh ngọc tàn]] trong thân sự thật; nếu không chuẩn hóa,
+    // WASM wiki_lint chỉ khớp chính xác theo tiêu đề trang, sẽ báo hết thành BROKEN_LINK.
+    // Chỉ viết lại những liên kết xác định được qua bảng biệt danh (tiêu đề trang / frontmatter aliases / bảng tên chính bắt buộc), liên kết lạ giữ nguyên.
     for (const relPath of Object.keys(nextFiles)) {
         if (!relPath.startsWith('wiki/') || !relPath.endsWith('.md')) continue;
         const before = nextFiles[relPath];
@@ -612,7 +636,7 @@ export async function mergeChangeset({
         });
     }
 
-    // 收集变更文件 Diff 列表
+    // Thu thập danh sách Diff của các file thay đổi
     const fileDiffs = [];
     const allPaths = new Set([...Object.keys(currentFiles), ...Object.keys(nextFiles)]);
     for (const p of allPaths) {
@@ -628,11 +652,11 @@ export async function mergeChangeset({
         }
     }
 
-    // 同步冲突告警
+    // Đồng bộ cảnh báo xung đột
     for (const conf of changeset.conflicts || []) {
         riskSignals.push({
             kind: 'conflictAlert',
-            entity: conf.entity || '全局',
+            entity: conf.entity || 'Toàn cục',
             detail: conf.detail
         });
     }
@@ -647,12 +671,12 @@ export async function mergeChangeset({
     };
 }
 
-// 区间重编前的「按楼层清旧」：把引用楼层落在 [startFloor, endFloor] 内的旧事实行
-// 从所有 Wiki 页面中摘除，再由新 changeset 重新写回。
-// 判定只认行内的楼层标记（[F38] / cite 的 #F0038 / [F1-F20 归档]），对不上的行一条不碰，
-// 因此重写一个区间不会误伤其他区间的事实。
-// 例外：归档汇总行（如 [F1-F20 归档]）只有当其楼层范围完全落在重编区间内才删除，
-// 部分重叠时保留（无法拆分汇总行，宁可留旧也不误删别区间的事实）。
+// "Dọn cũ theo tầng" trước khi biên soạn lại một khoảng: gỡ các dòng sự thật cũ có tầng trích dẫn nằm trong [startFloor, endFloor]
+// khỏi mọi trang Wiki, rồi để changeset mới ghi lại.
+// Chỉ nhận mốc tầng trong dòng ([F38] / #F0038 của cite / [F1-F20 lưu trữ]), dòng không khớp thì không động tới,
+// vì vậy viết lại một khoảng sẽ không làm hại sự thật của khoảng khác.
+// Ngoại lệ: dòng tổng hợp lưu trữ (vd. [F1-F20 lưu trữ]) chỉ bị xóa khi khoảng tầng của nó nằm trọn trong khoảng biên soạn lại,
+// chồng lấn một phần thì giữ lại (không tách được dòng tổng hợp, thà giữ cũ còn hơn xóa nhầm sự thật của khoảng khác).
 export function purgeFloorRangeFromFiles(files, startFloor, endFloor) {
     const out = { ...files };
     let removed = 0;
@@ -660,7 +684,7 @@ export function purgeFloorRangeFromFiles(files, startFloor, endFloor) {
 
     const lineFloorRefs = (line) => {
         const refs = [];
-        // 兼容单楼 [F38]、纯区间 [F1-F20] 以及带文字的归档区间 [F1-F20 归档 5 条]
+        // Hỗ trợ tầng đơn [F38], khoảng thuần [F1-F20] và khoảng lưu trữ có chữ [F1-F20 lưu trữ 5 mục]
         for (const m of line.matchAll(/\[F(\d+)(?:-F?(\d+))?(?:\s+[^\]]*)?\]/g)) {
             refs.push({ from: Number(m[1]), to: Number(m[2] || m[1]), isRange: Boolean(m[2]) });
         }
@@ -671,7 +695,7 @@ export function purgeFloorRangeFromFiles(files, startFloor, endFloor) {
     };
 
     for (const relPath of Object.keys(out)) {
-        // 本幕摘要页：文件名区间与重编区间重叠的整页删除（将由新批次重建）
+        // Trang tóm tắt màn: xóa cả trang nếu khoảng trong tên file chồng lấn khoảng biên soạn lại (sẽ được lô mới dựng lại)
         const epMatch = relPath.match(/^wiki\/episodes\/ep-(\d+)-(\d+)\.md$/);
         if (epMatch) {
             const [s, e] = [Number(epMatch[1]), Number(epMatch[2])];

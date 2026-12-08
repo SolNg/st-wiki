@@ -1,15 +1,15 @@
-// 人物/状态/通用词条的 Markdown <-> 结构化对象双向无损解析器（含整页与小节锁定标记）
+// Bộ phân tích hai chiều không mất dữ liệu Markdown <-> đối tượng cấu trúc cho trang nhân vật/trạng thái/mục từ chung (gồm dấu khóa cả trang và khóa tiểu mục)
 
 export const CHARACTER_STANDARD_SECTIONS = Object.freeze([
-    '当前状态',
-    '核心设定',
-    '人际关系',
-    '未兑现约定',
-    '已知事实',
-    '认知边界',
-    '秘密',
-    '非事实记录',
-    '过往历程'
+    'Trạng thái hiện tại',
+    'Thiết lập cốt lõi',
+    'Quan hệ nhân vật',
+    'Ước hẹn chưa thực hiện',
+    'Sự thật đã biết',
+    'Ranh giới nhận thức',
+    'Bí mật',
+    'Ghi chép phi sự thật',
+    'Quá trình đã qua'
 ]);
 
 const LOCK_MARKER = '<!-- locked -->';
@@ -70,7 +70,7 @@ export function parsePageMarkdown(markdown, fallbackMeta = {}) {
         aliases: [],
         tags: [],
         status: '',
-        tier: '', // 'core' | 'major' | 'minor'（仅人物词条使用）
+        tier: '', // 'core' | 'major' | 'minor' (chỉ dùng cho trang nhân vật)
         first_floor: '',
         updated_through: '',
         locked: false,
@@ -169,7 +169,7 @@ export function parsePageMarkdown(markdown, fallbackMeta = {}) {
         sections.push(current);
     }
 
-    // 同步小节锁定集合到 frontmatter.locked_sections
+    // Đồng bộ tập tiểu mục bị khóa vào frontmatter.locked_sections
     const lockedSet = new Set(frontmatter.locked_sections);
     for (const s of sections) {
         if (s.locked) lockedSet.add(s.heading);
@@ -187,7 +187,7 @@ export function serializePageMarkdown(page) {
     const fm = page.frontmatter || {};
     const sections = Array.isArray(page.sections) ? page.sections : [];
 
-    // 汇总锁定小节列表（包含 frontmatter 显式指定与各小节 locked 标记）
+    // Gom danh sách tiểu mục bị khóa (gồm chỉ định tường minh trong frontmatter và dấu locked của từng tiểu mục)
     const lockedSet = new Set((fm.locked_sections || []).filter(Boolean));
     for (const s of sections) {
         if (s.locked) lockedSet.add(s.heading);
@@ -310,7 +310,7 @@ export function createCharacterTemplate({
         sections: CHARACTER_STANDARD_SECTIONS.map((heading) => ({
             heading,
             locked: false,
-            content: heading === '核心设定' && coreSetting ? `- ${coreSetting}` : ''
+            content: heading === 'Thiết lập cốt lõi' && coreSetting ? `- ${coreSetting}` : ''
         }))
     };
     return serializePageMarkdown(page);
@@ -343,9 +343,9 @@ export function createGenericEntityTemplate({
         },
         intro: '',
         sections: [
-            { heading: '当前状态', locked: false, content: '' },
-            { heading: '核心设定', locked: false, content: body ? `- ${body}` : '' },
-            { heading: '关联事件', locked: false, content: '' }
+            { heading: 'Trạng thái hiện tại', locked: false, content: '' },
+            { heading: 'Thiết lập cốt lõi', locked: false, content: body ? `- ${body}` : '' },
+            { heading: 'Sự kiện liên quan', locked: false, content: '' }
         ]
     };
     return serializePageMarkdown(page);

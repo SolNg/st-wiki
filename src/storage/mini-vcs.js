@@ -1,11 +1,11 @@
-// 内容寻址版本库 Mini-VCS：SHA-256 Blob 去重、Commit 树、50ms 回滚、分支自动隔离与 0 楼自动建库
+// Kho phiên bản định địa chỉ theo nội dung Mini-VCS: khử trùng Blob SHA-256, cây Commit, khôi phục 50ms, tự cách ly nhánh và tự lập kho từ tầng 0
 
 import { createCharacterTemplate, serializePageMarkdown } from '../engine/markdown-ast.js';
 import { mergeIndexRanges, subtractIndexRanges } from '../engine/floors.js';
 
 const MAX_RETAINED_SNAPSHOTS = 12;
 
-// 纯 JS SHA-256（保障在局域网 HTTP 手机浏览器无 crypto.subtle 环境下也能 100% 稳定计算哈希）
+// SHA-256 viết bằng JS thuần (bảo đảm tính hash ổn định 100% kể cả trên trình duyệt điện thoại qua HTTP mạng LAN không có crypto.subtle)
 const K256 = new Uint32Array([
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -83,8 +83,8 @@ export class MiniVCS {
         this.activeVaultId = null;
         this.activeHeadCommitId = null;
         this._listeners = new Set();
-        this._writeDepth = 0;   // 写入互斥深度：createCommit 进行中禁止并发执行孤立 Blob GC
-        this._bindingDepth = 0; // 切聊绑定深度：bindChatContext 进行中拦截器直接跳过注入防竞态
+        this._writeDepth = 0;   // Độ sâu khóa ghi: khi createCommit đang chạy thì cấm chạy song song GC Blob mồ côi
+        this._bindingDepth = 0; // Độ sâu gắn chat: khi bindChatContext đang chạy thì bộ chặn bỏ qua tiêm luôn để chống tranh chấp
     }
 
     isWriting() {
@@ -136,7 +136,7 @@ export class MiniVCS {
     }
 
     async readTreeFiles(tree) {
-        // 并行读取全部 blob：以前逐个串行 await，全库几百个文件时 Step 2 光读盘就线性变慢
+        // Đọc song song mọi blob: trước đây await tuần tự từng cái, khi toàn kho vài trăm file thì riêng việc đọc đĩa ở Step 2 đã chậm tuyến tính
         const entries = Object.entries(tree || {});
         const contents = await Promise.all(entries.map(([, sha]) => this.getBlob(sha)));
         const files = {};
@@ -156,7 +156,7 @@ export class MiniVCS {
         return await this.getBlob(head.tree[relPath]);
     }
 
-    // 计算某条提交链的完整历史（从当前 HEAD 沿 parentId 追溯，天然隔离其他聊天分支）
+    // Tính toàn bộ lịch sử của một chuỗi commit (lần ngược theo parentId từ HEAD hiện tại, tự nhiên cách ly các nhánh chat khác)
     async getHistory(commitId = this.activeHeadCommitId, limit = 100) {
         const chain = [];
         let curId = commitId;
@@ -171,7 +171,7 @@ export class MiniVCS {
         return chain;
     }
 
-    // 列出同一 vaultId 下的所有 Commit（含分支点）
+    // Liệt kê mọi Commit thuộc cùng vaultId (gồm cả điểm rẽ nhánh)
     async listVaultCommits(vaultId = this.activeVaultId) {
         const all = await this.storage.getAll('commits');
         return Object.values(all)
@@ -232,7 +232,7 @@ export class MiniVCS {
 
             await this.storage.set('commits', commitId, commit);
 
-            // 将已验证的 StagingVault 晋升为 MainVault，或直接用 filesMap 重建 MainVault 并落盘二进制快照
+            // Thăng StagingVault đã kiểm chứng thành MainVault, hoặc dựng lại MainVault trực tiếp từ filesMap và ghi snapshot nhị phân xuống đĩa
             if (activate) {
                 this.activeVaultId = vaultId;
                 this.activeHeadCommitId = commitId;
@@ -254,7 +254,7 @@ export class MiniVCS {
         }
     }
 
-    // 毫秒级切换或回滚到任意历史 Commit（优先二进制快照 <5ms，否则从 Blob 树即时重建）
+    // Chuyển hoặc khôi phục ở mức mili giây tới bất kỳ Commit lịch sử nào (ưu tiên snapshot nhị phân <5ms, nếu không thì dựng lại tức thời từ cây Blob)
     async checkoutCommit(commitId) {
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const commit = await this.getCommit(commitId);
@@ -275,7 +275,7 @@ export class MiniVCS {
                 if (k.startsWith('raw/')) rawHashes[k] = v;
             }
             loadRes = await this.vaultManager.loadMainFromSnapshotOrFiles(null, files, rawHashes);
-            // 顺便缓存新活跃 HEAD 的二进制快照
+            // Tiện thể cache snapshot nhị phân của HEAD hoạt động mới
             const freshSnap = this.vaultManager.mainVault.exportSnapshot();
             await this.storage.set('snapshots', commit.commitId, freshSnap);
         }
@@ -298,7 +298,7 @@ export class MiniVCS {
         return `hidden_ledger::${String(vaultId || '')}`;
     }
 
-    // 记录本插件隐藏过的楼层区间：独立持久化到 settings 表（按 vaultId），清理旧备份绝不丢失隐藏账本
+    // Ghi lại các khoảng tầng plugin này đã ẩn: lưu bền độc lập vào bảng settings (theo vaultId), dọn bản sao lưu cũ cũng tuyệt không mất sổ ẩn
     async recordHiddenRanges(commitId, ranges = [], vaultIdOverride = null) {
         if (!Array.isArray(ranges) || ranges.length === 0) return null;
         const commit = commitId ? await this.getCommit(commitId) : null;
@@ -316,7 +316,7 @@ export class MiniVCS {
         return merged;
     }
 
-    // 读取指定记忆库中本插件记录过的已隐藏区间（优先读独立账本，兼容旧版本 commit 字段自动迁入）
+    // Đọc các khoảng đã ẩn mà plugin này ghi lại trong kho ký ức chỉ định (ưu tiên đọc sổ độc lập, tương thích tự chuyển từ trường commit của phiên bản cũ)
     async getVaultHiddenRanges(vaultId = this.activeVaultId) {
         if (!vaultId) return [];
         const saved = await this.storage.get('settings', this._hiddenLedgerKey(vaultId));
@@ -337,7 +337,7 @@ export class MiniVCS {
         return merged;
     }
 
-    // 从独立隐藏账本中扣减已恢复显示的区间（回滚取消差额隐藏后调用，防止日后误恢复用户手动 /hide 的同段楼层）
+    // Trừ khỏi sổ ẩn độc lập các khoảng đã khôi phục hiển thị (gọi sau khi khôi phục hủy phần ẩn chênh lệch, tránh sau này khôi phục nhầm cùng đoạn tầng mà người dùng tự /hide)
     async removeVaultHiddenRanges(vaultId = this.activeVaultId, removedRanges = []) {
         if (!vaultId || !Array.isArray(removedRanges) || removedRanges.length === 0) return [];
         const existing = await this.getVaultHiddenRanges(vaultId);
@@ -346,7 +346,7 @@ export class MiniVCS {
         return remaining;
     }
 
-    // 清空本插件在该记忆库上记录的已隐藏区间（一键恢复全部插件隐藏后调用）
+    // Xóa sạch các khoảng đã ẩn mà plugin ghi lại trên kho ký ức này (gọi sau khi một chạm khôi phục mọi tầng do plugin ẩn)
     async clearVaultHiddenRanges(vaultId = this.activeVaultId) {
         if (!vaultId) return;
         await this.storage.set('settings', this._hiddenLedgerKey(vaultId), []);
@@ -359,106 +359,106 @@ export class MiniVCS {
         }
     }
 
-    // 0 楼新聊天自动初始化 Vault（根据当前角色卡 name/description 与用户名生成初始骨架）
+    // Chat mới ở tầng 0 tự khởi tạo Vault (sinh khung ban đầu theo name/description của thẻ nhân vật hiện tại và tên người dùng)
     async initializeNewVault({
-        characterName = '角色',
+        characterName = 'Nhân vật',
         characterDescription = '',
-        userName = '主角',
+        userName = 'Nhân vật chính',
         worldNotes = ''
     } = {}) {
         const vaultId = generateId('vault');
-        const safeChar = String(characterName || '角色').trim() || '角色';
-        const safeUser = String(userName || '主角').trim() || '主角';
+        const safeChar = String(characterName || 'Nhân vật').trim() || 'Nhân vật';
+        const safeUser = String(userName || 'Nhân vật chính').trim() || 'Nhân vật chính';
         const shortDesc = String(characterDescription || '').trim().slice(0, 600);
 
         const canonMd = serializePageMarkdown({
             frontmatter: {
-                title: '世界观与既定铁律',
+                title: 'Thế giới quan và thiết luật đã định',
                 category: '_meta',
-                summary: `${safeChar} 与 ${safeUser} 的核心设定与不可违背事实`,
-                aliases: ['canon', '世界观'],
+                summary: `${safeChar} và ${safeUser} - thiết lập cốt lõi và sự thật bất khả vi phạm`,
+                aliases: ['canon', 'thế giới quan'],
                 tags: ['_meta', 'canon'],
                 updated_through: 0
             },
             intro: '',
             sections: [
                 {
-                    heading: '核心世界观',
+                    heading: 'Thế giới quan cốt lõi',
                     locked: false,
                     content: worldNotes
                         ? `- ${worldNotes.trim()}`
-                        : `- 本局核心角色：[[${safeChar}]] 与 [[${safeUser}]]。`
+                        : `- Nhân vật cốt lõi của ván này: [[${safeChar}]] và [[${safeUser}]].`
                 },
                 {
-                    heading: '不可违背铁律',
+                    heading: 'Thiết luật bất khả vi phạm',
                     locked: false,
-                    content: '- 严禁让未在场角色自动获知私密事件。\n- 梦境、臆想、传言与谎言绝不作为客观事实引用。'
+                    content: '- Tuyệt đối không để nhân vật vắng mặt tự động biết được sự kiện riêng tư.\n- Giấc mơ, tưởng tượng, tin đồn và lời nói dối tuyệt không được trích dẫn như sự thật khách quan.'
                 }
             ]
         });
 
         const stateMd = serializePageMarkdown({
             frontmatter: {
-                title: '当前场景状态快照',
+                title: 'Ảnh chụp trạng thái cảnh hiện tại',
                 category: '_meta',
-                summary: '当前剧情时间、地点与在场人物',
-                aliases: ['state', '当前状态'],
+                summary: 'Thời gian cốt truyện, địa điểm và nhân vật có mặt hiện tại',
+                aliases: ['state', 'trạng thái hiện tại'],
                 tags: ['_meta', 'state'],
                 updated_through: 0
             },
             intro: '',
             sections: [
-                { heading: '当前时间与地点', locked: false, content: '- 剧情时间：序幕开始\n- 当前地点：待定' },
-                { heading: '当前在场角色', locked: false, content: `- [[${safeChar}]]\n- [[${safeUser}]]` },
-                { heading: '进行中事件', locked: false, content: '- 故事刚刚开启。' }
+                { heading: 'Thời gian và địa điểm hiện tại', locked: false, content: '- Thời gian cốt truyện: bắt đầu mở màn\n- Địa điểm hiện tại: chưa xác định' },
+                { heading: 'Nhân vật có mặt hiện tại', locked: false, content: `- [[${safeChar}]]\n- [[${safeUser}]]` },
+                { heading: 'Sự kiện đang diễn ra', locked: false, content: '- Câu chuyện vừa mới bắt đầu.' }
             ]
         });
 
         const timelineMd = serializePageMarkdown({
             frontmatter: {
-                title: '编年史时间线',
+                title: 'Dòng thời gian biên niên',
                 category: '_meta',
-                summary: '按楼层与剧情时间推进的关键事件索引',
+                summary: 'Chỉ mục sự kiện then chốt theo tầng và thời gian cốt truyện',
                 tags: ['_meta', 'timeline'],
                 updated_through: 0
             },
             intro: '',
-            sections: [{ heading: '事件年表', locked: false, content: '' }]
+            sections: [{ heading: 'Niên biểu sự kiện', locked: false, content: '' }]
         });
 
         const foreshadowMd = serializePageMarkdown({
             frontmatter: {
-                title: '伏笔与未解悬念追踪',
+                title: 'Theo dõi phục bút và nghi vấn chưa giải',
                 category: '_meta',
-                summary: '尚未回收的伏笔与已揭晓线索',
+                summary: 'Phục bút chưa thu hồi và manh mối đã hé lộ',
                 tags: ['_meta', 'foreshadowing'],
                 updated_through: 0
             },
             intro: '',
             sections: [
-                { heading: '未回收伏笔', locked: false, content: '' },
-                { heading: '已回收伏笔', locked: false, content: '' }
+                { heading: 'Phục bút chưa thu hồi', locked: false, content: '' },
+                { heading: 'Phục bút đã thu hồi', locked: false, content: '' }
             ]
         });
 
         const charMd = createCharacterTemplate({
             title: safeChar,
-            summary: shortDesc ? shortDesc.split('\n')[0].slice(0, 80) : `${safeChar} 初始角色档案`,
+            summary: shortDesc ? shortDesc.split('\n')[0].slice(0, 80) : `${safeChar} - hồ sơ nhân vật ban đầu`,
             status: 'alive',
             tier: 'core',
             firstFloor: 0,
             updatedThrough: 0,
-            coreSetting: shortDesc || '待随剧情展开补充。'
+            coreSetting: shortDesc || 'Sẽ bổ sung khi cốt truyện triển khai.'
         });
 
         const userMd = createCharacterTemplate({
             title: safeUser,
-            summary: `${safeUser}（玩家角色）基础档案`,
+            summary: `${safeUser} (nhân vật người chơi) - hồ sơ cơ bản`,
             status: 'alive',
             tier: 'core',
             firstFloor: 0,
             updatedThrough: 0,
-            coreSetting: '玩家操控角色，随剧情推进持续更新。'
+            coreSetting: 'Nhân vật do người chơi điều khiển, cập nhật liên tục theo tiến triển cốt truyện.'
         });
 
         const filesMap = {
@@ -479,13 +479,13 @@ export class MiniVCS {
             floorRange: [0, 0],
             compiledThrough: 0,
             source: 'auto',
-            summary: `初始化记忆库（${safeChar} / ${safeUser}）`,
+            summary: `Khởi tạo kho ký ức (${safeChar} / ${safeUser})`,
             activate: true
         });
         return commit;
     }
 
-    // 生成写入 chat_metadata.wikicore 的轻量指针（严格 <2KB）
+    // Sinh con trỏ nhẹ ghi vào chat_metadata.wikicore (nghiêm ngặt <2KB)
     buildMetadataPointer(commit = null) {
         const c = commit;
         return {
@@ -495,14 +495,14 @@ export class MiniVCS {
         };
     }
 
-    // 绑定聊天上下文（自动处理已绑定恢复、分支聊天继承、0 楼自动建库、存量老档提示待建库）
+    // Gắn ngữ cảnh chat (tự xử lý khôi phục khi đã gắn, kế thừa chat nhánh, tự lập kho từ tầng 0, bản lưu cũ thì nhắc chờ lập kho)
     async bindChatContext({
         chatMetadata = {},
         validFloorCount = 0,
         autoInitThreshold = 20,
-        characterName = '角色',
+        characterName = 'Nhân vật',
         characterDescription = '',
-        userName = '主角',
+        userName = 'Nhân vật chính',
         persistMetadata = null
     }) {
         this._bindingDepth += 1;
@@ -521,7 +521,7 @@ export class MiniVCS {
                 }
             }
 
-            // 未绑定记忆库：区分新开局与存量老档
+            // Chưa gắn kho ký ức: phân biệt ván mới mở và bản lưu cũ
             if (validFloorCount <= autoInitThreshold) {
                 const commit = await this.initializeNewVault({
                     characterName,
@@ -542,7 +542,7 @@ export class MiniVCS {
                 };
             }
 
-            // 存量老档（如 564 楼）：不盲目扣费跑批，切为空待建库状态提示冷启动向导
+            // Bản lưu cũ (vd. 564 tầng): không mù quáng tốn phí chạy lô, chuyển sang trạng thái rỗng chờ lập kho và nhắc dùng trình hướng dẫn khởi động nguội
             this.activeVaultId = null;
             this.activeHeadCommitId = null;
             await this.vaultManager.init();
@@ -557,8 +557,8 @@ export class MiniVCS {
         }
     }
 
-    // 删除指定备份（commit 记录 + 其二进制快照）。当前 HEAD 永不删；
-    // 内容寻址的 blob 被多笔提交共享，不在此清理，保证其余版本完好。
+    // Xóa các bản sao lưu chỉ định (bản ghi commit + snapshot nhị phân của nó). HEAD hiện tại không bao giờ bị xóa;
+    // blob định địa chỉ theo nội dung được nhiều commit dùng chung, không dọn ở đây, bảo đảm các phiên bản còn lại nguyên vẹn.
     async deleteCommits(commitIds) {
         let deleted = 0;
         for (const id of commitIds || []) {
@@ -573,11 +573,11 @@ export class MiniVCS {
         return deleted;
     }
 
-    // 标记-清除式孤立 Blob 垃圾回收：
-    // 若当前存在进行中的 createCommit 写入或切聊绑定，直接拒绝执行，防止误删尚未写入 commit tree 的新 blob。
+    // Thu gom rác Blob mồ côi kiểu đánh dấu-quét:
+    // nếu đang có createCommit ghi dở hoặc đang gắn chat mới, từ chối chạy luôn, tránh xóa nhầm blob mới chưa kịp ghi vào commit tree.
     async gcOrphanBlobs({ extraProtectedHashes = [] } = {}) {
         if (this._writeDepth > 0 || this._bindingDepth > 0) {
-            throw new Error('记忆库正在写入或切换中，请稍后再执行孤立存储块清理');
+            throw new Error('Kho ký ức đang ghi hoặc đang chuyển, hãy dọn các khối lưu trữ mồ côi sau');
         }
         const reachable = new Set(extraProtectedHashes || []);
         const commitKeys = await this.storage.keys('commits');

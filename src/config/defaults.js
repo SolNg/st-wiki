@@ -1,98 +1,98 @@
-// ST-WikiCore 全量默认参数、题材预设库与分阶段 Prompt 模板
+// ST-WikiCore: toàn bộ tham số mặc định, thư viện preset theo thể loại và các mẫu Prompt theo từng giai đoạn
 
 export const GENRE_PRESETS = {
     xianxia: {
         id: 'xianxia',
-        label: '通用长篇奇幻 / 仙侠',
+        label: 'Kỳ ảo trường thiên / Tiên hiệp',
         customRules: [
-            '1. 时间纪年统一保留原文历法与时辰（如“天历三年秋·戌时”），不得擅自改写为现代公历。',
-            '2. 角色内心独白、传音入密与梦境幻象严禁写入其他未在场或未听见角色的已知事实。',
-            '3. 重点追踪修为境界、灵力/伤势状态、法宝信物归属及宗门阵营立场变动。',
-            '4. 仅出现一次且无名字的杂役、路人弟子不建独立词条，只在对应事件或幕摘要中一笔带过。'
+            '1. Niên kỷ thời gian giữ nguyên lịch pháp và canh giờ của nguyên văn (vd. "Thiên lịch năm thứ ba, mùa thu · giờ Tuất"), không tự ý đổi sang dương lịch hiện đại.',
+            '2. Độc thoại nội tâm, truyền âm nhập mật và ảo cảnh trong mộng tuyệt đối không được ghi thành sự thật đã biết của nhân vật khác không có mặt hoặc không nghe thấy.',
+            '3. Theo dõi trọng điểm biến động về cảnh giới tu vi, trạng thái linh lực/thương thế, quyền sở hữu pháp bảo tín vật và lập trường tông môn trận doanh.',
+            '4. Tạp dịch, đệ tử qua đường chỉ xuất hiện một lần và không có tên thì không lập mục từ riêng, chỉ nhắc lướt qua trong sự kiện hoặc tóm tắt màn tương ứng.'
         ].join('\n')
     },
     urban: {
         id: 'urban',
-        label: '都市日常 / 情感',
+        label: 'Đô thị đời thường / Tình cảm',
         customRules: [
-            '1. 时间精确到日期/星期与时段（如“周三晚间”），地点精确到具体场所。',
-            '2. 重点记录人物好感度变化、微表情/潜台词背后的关系转折、未说出口的心事归入“秘密”小节。',
-            '3. 聊天记录、电话、短信的知情范围仅限收发双方；他人转述记入“认知边界”并注明转述来源。',
-            '4. 一次性出现的服务员、司机等路人不建词条。'
+            '1. Thời gian chính xác tới ngày/thứ và buổi (vd. "tối thứ Tư"), địa điểm chính xác tới nơi chốn cụ thể.',
+            '2. Ghi trọng điểm thay đổi thiện cảm, bước ngoặt quan hệ ẩn sau vi biểu cảm/ẩn ý; tâm sự chưa nói ra xếp vào tiểu mục "Bí mật".',
+            '3. Phạm vi biết chuyện của tin nhắn, cuộc gọi, SMS chỉ gồm hai bên gửi-nhận; lời người khác thuật lại ghi vào "Ranh giới nhận thức" kèm nguồn thuật lại.',
+            '4. Người qua đường xuất hiện một lần như phục vụ, tài xế… không lập mục từ.'
         ].join('\n')
     },
     mystery: {
         id: 'mystery',
-        label: '悬疑高伏笔 / 推理',
+        label: 'Huyền nghi nhiều phục bút / Trinh thám',
         customRules: [
-            '1. 严格区分客观物证（fact）、证人证词（可能是 lie 或 rumor）与主角推理猜想（imagination）。',
-            '2. 任何人物撒谎、隐瞒的真实动机必须单独记录到该角色的“秘密”或“非事实记录”区，严禁混入客观已知事实。',
-            '3. 所有未解疑点、时间线矛盾、可疑物件必须以 foreshadowing_ops 登记伏笔编号，解决时再关闭。',
-            '4. 重点记录每位角色在关键时间点的精确在场位置（不在场证明）。'
+            '1. Phân biệt nghiêm ngặt vật chứng khách quan (fact), lời khai nhân chứng (có thể là lie hoặc rumor) và suy luận phỏng đoán của nhân vật chính (imagination).',
+            '2. Động cơ thật đằng sau lời nói dối, che giấu của bất kỳ nhân vật nào phải ghi riêng vào vùng "Bí mật" hoặc "Ghi chép phi sự thật" của nhân vật đó, tuyệt đối không trộn vào sự thật khách quan đã biết.',
+            '3. Mọi nghi điểm chưa giải, mâu thuẫn dòng thời gian, vật khả nghi phải đăng ký mã phục bút bằng foreshadowing_ops, khi giải xong mới đóng.',
+            '4. Ghi trọng điểm vị trí có mặt chính xác của từng nhân vật tại các mốc thời gian then chốt (bằng chứng ngoại phạm).'
         ].join('\n')
     },
     ensemble: {
         id: 'ensemble',
-        label: '多阵营群像 / 权谋',
+        label: 'Quần tượng đa phe / Quyền mưu',
         customRules: [
-            '1. 每次政治密谋、情报交换必须严格核对 witnesses（在场见证人），绝不允许敌对阵营或远方角色自动获悉密室谈话。',
-            '2. 重点追踪各势力控制范围、结盟/背叛条约、兵力/资源与人质筹码变动。',
-            '3. 同名或仅有官职代称的角色必须结合势力后缀消歧（如“李青-青云宗”）。',
-            '4. 宫廷流言、假情报统一标为 rumor 或 lie，并记录散播源头。'
+            '1. Mỗi lần mật mưu chính trị, trao đổi tình báo phải đối chiếu nghiêm ngặt witnesses (nhân chứng có mặt), tuyệt không cho phép phe đối địch hoặc nhân vật ở xa tự động biết được cuộc nói chuyện trong mật thất.',
+            '2. Theo dõi trọng điểm biến động phạm vi khống chế của các thế lực, điều ước kết minh/phản bội, binh lực/tài nguyên và con bài con tin.',
+            '3. Nhân vật trùng tên hoặc chỉ có danh xưng quan chức phải kèm hậu tố thế lực để phân biệt (vd. "Lý Thanh-Thanh Vân Tông").',
+            '4. Lời đồn cung đình, tình báo giả thống nhất đánh dấu rumor hoặc lie, đồng thời ghi lại nguồn phát tán.'
         ].join('\n')
     }
 };
 
 export const LOCKED_EXTRACTION_SCHEMA = `{
   "batch_id": "F0001-F0020",
-  "story_time": { "start": "起始剧情时间", "end": "结束剧情时间" },
-  "locations": ["地点1"],
-  "episode_summary": "300-500字本幕客观剧情摘要",
-  "active_cast": ["本批结束时当前场景在场角色"],
+  "story_time": { "start": "thời gian cốt truyện bắt đầu", "end": "thời gian cốt truyện kết thúc" },
+  "locations": ["địa điểm 1"],
+  "episode_summary": "tóm tắt cốt truyện khách quan của màn này, 300-500 chữ",
+  "active_cast": ["nhân vật có mặt trong cảnh hiện tại khi lô này kết thúc"],
   "events": [
     {
       "floor": 12,
       "reality": "fact | dream | imagination | lie | rumor | flashback",
-      "actors": ["行动者正名"],
-      "witnesses": ["当时真正在场见证该事件的角色正名"],
-      "summary": "简明客观的事件描述",
+      "actors": ["tên chính của người hành động"],
+      "witnesses": ["tên chính của nhân vật thực sự có mặt chứng kiến sự kiện lúc đó"],
+      "summary": "mô tả sự kiện ngắn gọn, khách quan",
       "importance": 4
     }
   ],
   "entity_ops": [
-    { "entity": "角色正名", "category": "character", "op": "set_state | set_status | set_core | set_relation | add_hearsay | add_secret", "field": "仅set_state用：状态/身体状况/所在地/目标/进度", "target": "仅set_relation用：关系对象", "from": "仅add_hearsay用：转述人", "value": "更新值；set_status只填alive/dead/missing/sealed", "floor": 12 }
+    { "entity": "tên chính của nhân vật", "category": "character", "op": "set_state | set_status | set_core | set_relation | add_hearsay | add_secret", "field": "chỉ dùng cho set_state: Trạng thái/Thể trạng/Vị trí/Mục tiêu/Tiến độ", "target": "chỉ dùng cho set_relation: đối tượng quan hệ", "from": "chỉ dùng cho add_hearsay: người thuật lại", "value": "giá trị cập nhật; set_status chỉ điền alive/dead/missing/sealed", "floor": 12 }
   ],
   "new_entities": [
-    { "name": "唯一正名", "category": "character | location | faction | item | lore", "aliases": ["别名"], "summary": "一句话摘要", "first_floor": 12 }
+    { "name": "tên chính duy nhất", "category": "character | location | faction | item | lore", "aliases": ["biệt danh"], "summary": "tóm tắt một câu", "first_floor": 12 }
   ],
   "foreshadowing_ops": [
-    { "op": "open | resolve", "id": "fs-001", "text": "伏笔内容", "floor": 12 }
+    { "op": "open | resolve", "id": "fs-001", "text": "nội dung phục bút", "floor": 12 }
   ],
   "conflicts": [
-    { "entity": "实体名", "floor": 12, "detail": "与既定设定或前文矛盾的说明" }
+    { "entity": "tên thực thể", "floor": 12, "detail": "giải thích điểm mâu thuẫn với thiết lập đã có hoặc với đoạn trước" }
   ]
 }`;
 
-// 抽取详略预设：详细程度主要由提示词决定，这里给三档现成配置（外加用户自定义约束/模板的空间）。
-// 档位只改变「每批选多少条事件、每条写多长、幕摘要写多长」的指令，不改动锁定 JSON Schema 的字段与枚举。
+// Preset độ chi tiết khi trích xuất: mức chi tiết chủ yếu do prompt quyết định, ở đây có sẵn ba mức (ngoài ra còn chỗ cho ràng buộc/mẫu tự định nghĩa).
+// Mức chỉ thay đổi chỉ thị "mỗi lô chọn bao nhiêu sự kiện, mỗi mục dài bao nhiêu, tóm tắt màn dài bao nhiêu", không động đến trường và enum của JSON Schema đã khóa.
 export const EXTRACT_DETAIL_PRESETS = {
     telegraph: {
         id: 'telegraph',
-        label: '电报体 · 简洁',
-        desc: '每条一句话说清谁做了什么，最省 token、跑批最快。',
-        tailInstruction: 'events 精选 3–12 条，每条 60 字以内，只写关键行动与结果。episode_summary 300–500 字。'
+        label: 'Điện tín · Ngắn gọn',
+        desc: 'Mỗi mục một câu nói rõ ai làm gì, tiết kiệm token nhất, chạy lô nhanh nhất.',
+        tailInstruction: 'events chọn lọc 3–12 mục, mỗi mục trong 60 chữ, chỉ ghi hành động then chốt và kết quả. episode_summary 300–500 chữ.'
     },
     rich: {
         id: 'rich',
-        label: '叙事体 · 稍丰富',
-        desc: '保留关键动作、重要物件与标志性原话，速度与细节均衡。',
-        tailInstruction: 'events 精选 5–16 条，每条 120 字以内，保留关键动作、物件、地点变化与标志性原话。episode_summary 500–800 字，写清起因、转折与结果。'
+        label: 'Tự sự · Hơi phong phú',
+        desc: 'Giữ hành động then chốt, vật phẩm quan trọng và câu thoại tiêu biểu, cân bằng giữa tốc độ và chi tiết.',
+        tailInstruction: 'events chọn lọc 5–16 mục, mỗi mục trong 120 chữ, giữ hành động then chốt, vật phẩm, thay đổi địa điểm và câu thoại tiêu biểu. episode_summary 500–800 chữ, viết rõ nguyên nhân, bước ngoặt và kết quả.'
     },
     detailed: {
         id: 'detailed',
-        label: '细节体 · 详细',
-        desc: '尽量保留对白原话、神态语气与人物小互动，最贴近原文。',
-        tailInstruction: 'events 精选 6–20 条，每条不超过 200 字，完整保留因果、重要原话、神态动作与人物间小互动。episode_summary 800–1200 字，按时间顺序叙述细节。'
+        label: 'Chi tiết · Đầy đủ',
+        desc: 'Giữ tối đa nguyên văn lời thoại, thần thái ngữ khí và các tương tác nhỏ giữa nhân vật, sát nguyên văn nhất.',
+        tailInstruction: 'events chọn lọc 6–20 mục, mỗi mục không quá 200 chữ, giữ trọn nhân quả, lời thoại quan trọng, thần thái động tác và tương tác nhỏ giữa nhân vật. episode_summary 800–1200 chữ, thuật chi tiết theo trình tự thời gian.'
     }
 };
 
@@ -117,48 +117,48 @@ export const DEFAULT_STRIP_TAGS = [
 
 export const DEFAULT_PROMPTS = {
     extract: [
-        '你是长篇角色扮演知识库的结构化抽取引擎。',
-        '阅读【已有实体简表】与【本批次聊天原文】，只提取本批次真正发生的新变化，禁止编造原文未出现的内容。',
+        'Bạn là engine trích xuất có cấu trúc cho kho tri thức nhập vai trường thiên.',
+        'Đọc [Bảng tóm tắt thực thể đã có] và [Nguyên văn chat của lô này], chỉ trích xuất những thay đổi mới thực sự xảy ra trong lô này, cấm bịa đặt nội dung không xuất hiện trong nguyên văn.',
         '',
-        '规则：',
-        '- reality 枚举：客观事实填 fact，梦境填 dream，心理臆想填 imagination，谎言填 lie，传闻填 rumor，回忆填 flashback。',
-        '- actors 填事件核心当事人，witnesses 只填当时在场且能感知该事件的角色，严禁填入不在场角色。',
-        '- 只为核心人物、一级主地点、核心势力与重要物品建页；房间、走廊、教室等子区域归入一级主地点，不单独建页。',
-        '- 已有实体严格沿用【已有实体简表】中的正名。',
-        '- 发现与既有设定矛盾之处，写入 conflicts 数组。',
+        'Quy tắc:',
+        '- Enum reality: sự thật khách quan điền fact, giấc mơ điền dream, tưởng tượng trong đầu điền imagination, lời nói dối điền lie, tin đồn điền rumor, hồi ức điền flashback.',
+        '- actors điền người trong cuộc chính của sự kiện; witnesses chỉ điền nhân vật có mặt lúc đó và cảm nhận được sự kiện, tuyệt đối không điền nhân vật vắng mặt.',
+        '- Chỉ lập trang cho nhân vật cốt lõi, địa điểm chính cấp một, thế lực cốt lõi và vật phẩm quan trọng; phòng, hành lang, lớp học… là khu vực con, gộp vào địa điểm chính cấp một, không lập trang riêng.',
+        '- Thực thể đã có phải dùng đúng tên chính trong [Bảng tóm tắt thực thể đã có].',
+        '- Phát hiện chỗ mâu thuẫn với thiết lập đã có thì ghi vào mảng conflicts.',
         '',
-        '【用户自定义编译约束】',
+        '[Ràng buộc biên soạn do người dùng tự định nghĩa]',
         '{{custom_rules}}',
         '',
-        '【已有实体简表】',
+        '[Bảng tóm tắt thực thể đã có]',
         '{{entity_index}}',
         '',
-        '【本批次聊天原文 {{batch_id}}】',
+        '[Nguyên văn chat của lô này {{batch_id}}]',
         '{{raw_batch}}'
     ].join('\n'),
 
     polish: [
-        '你是长篇角色扮演百科的润色助手。',
-        '将以下人物早期的【已知事实】归纳为简洁的【过往历程】列表，保留楼层号 [Fxxx]、[[双链]] 与核心因果，压缩至原字数 35% 以内。',
-        '不改既定事实，不编造新剧情，仅输出 Markdown 列表行。',
+        'Bạn là trợ lý trau chuốt cho bách khoa nhập vai trường thiên.',
+        'Quy nạp các mục [Sự thật đã biết] giai đoạn đầu của nhân vật dưới đây thành danh sách [Quá trình đã qua] ngắn gọn, giữ số tầng [Fxxx], [[liên kết đôi]] và nhân quả cốt lõi, nén xuống dưới 35% độ dài gốc.',
+        'Không sửa sự thật đã định, không bịa cốt truyện mới, chỉ xuất các dòng danh sách Markdown.',
         '',
-        '【用户自定义编译约束】',
+        '[Ràng buộc biên soạn do người dùng tự định nghĩa]',
         '{{custom_rules}}',
         '',
-        '【实体】{{entity_name}}',
-        '【待折叠条目】',
+        '[Thực thể] {{entity_name}}',
+        '[Các mục cần gấp gọn]',
         '{{facts_to_fold}}'
     ].join('\n'),
 
     arc: [
-        '你是长篇角色扮演编年史整理助手。根据以下多幕摘要，提炼一份结构化的【整卷归档摘要】，包含主线推进、关键转折、人物格局变化与遗留伏笔。',
-        '保留关键 [[实体双链]] 与楼层跨度，字数 500–800 字。',
+        'Bạn là trợ lý chỉnh lý biên niên sử cho nhập vai trường thiên. Dựa trên tóm tắt nhiều màn dưới đây, chắt lọc một bản [Tóm tắt lưu trữ trọn quyển] có cấu trúc, gồm diễn tiến tuyến chính, bước ngoặt then chốt, thay đổi cục diện nhân vật và phục bút còn bỏ ngỏ.',
+        'Giữ các [[liên kết đôi thực thể]] then chốt và khoảng tầng, độ dài 500–800 chữ.',
         '',
-        '【用户自定义编译约束】',
+        '[Ràng buộc biên soạn do người dùng tự định nghĩa]',
         '{{custom_rules}}',
         '',
-        '【卷跨度】{{arc_range}}',
-        '【各幕摘要】',
+        '[Phạm vi quyển] {{arc_range}}',
+        '[Tóm tắt các màn]',
         '{{episodes_text}}'
     ].join('\n')
 };
@@ -171,7 +171,7 @@ export function createDefaultSettings() {
         showSendStatusBar: true,
         theme: 'auto', // 'auto' | 'light' | 'dark'
 
-        // 1. 调度与运行模式
+        // 1. Điều phối và chế độ chạy
         runner: {
             mode: 'auto', // 'auto' | 'manual' | 'frozen'
             batchSize: 10,
@@ -181,7 +181,7 @@ export function createDefaultSettings() {
             wakeLock: false
         },
 
-        // 3. API 连接与多 Profile（注意：apiKey 绝不存此处，独立存 secrets 表）
+        // 3. Kết nối API và nhiều Profile (lưu ý: apiKey tuyệt đối không lưu ở đây, lưu riêng trong bảng secrets)
         api: {
             connectionMode: 'direct', // 'direct' | 'st_profile' | 'st_main'
             stProfileId: '',
@@ -194,7 +194,7 @@ export function createDefaultSettings() {
             profiles: [
                 {
                     id: 'default-openai',
-                    name: '默认 OpenAI 兼容接口',
+                    name: 'Endpoint tương thích OpenAI mặc định',
                     baseUrl: 'https://api.openai.com/v1',
                     model: '',
                     cachedModels: [],
@@ -207,7 +207,7 @@ export function createDefaultSettings() {
             ]
         },
 
-        // 4. 提示词与约束规则
+        // 4. Prompt và quy tắc ràng buộc
         prompts: {
             genrePreset: 'xianxia',
             detailPreset: 'telegraph',
@@ -218,11 +218,11 @@ export function createDefaultSettings() {
                 arc: DEFAULT_PROMPTS.arc
             },
             stripTags: [...DEFAULT_STRIP_TAGS],
-            blacklist: ['路人', '杂役', '店小二', '无名弟子'],
-            canonicalAliases: [] // [{ alias: '雪儿', canonical: '林雪' }]
+            blacklist: ['Người qua đường', 'Tạp dịch', 'Tiểu nhị', 'Đệ tử vô danh'],
+            canonicalAliases: [] // [{ alias: 'Tuyết nhi', canonical: 'Lâm Tuyết' }]
         },
 
-        // 5. 注入与透视镜参数
+        // 5. Tham số tiêm ngữ cảnh và Kính soi
         injection: {
             secretMode: 'gm', // 'gm' | 'pov'
             takeoverWindow: true,
@@ -233,26 +233,26 @@ export function createDefaultSettings() {
             recallBudget: 6000,
             depth: 2,
             wrapperTag: 'memory_archive',
-            wrapperInstruction: '以下是客观记忆档案与当前状态参考，请严格遵守认知边界与非事实标记，切勿在角色台词中直接复述档案标签或剧透角色不知情的机密。',
+            wrapperInstruction: 'Dưới đây là hồ sơ ký ức khách quan và tham chiếu trạng thái hiện tại. Hãy tuân thủ nghiêm ngặt ranh giới nhận thức và các nhãn phi sự thật, tuyệt đối không nhắc lại nguyên các nhãn hồ sơ trong lời thoại nhân vật hay tiết lộ cơ mật mà nhân vật chưa biết.',
             bm25Weight: 1.0,
             vectorWeight: 0.6,
             graphNeighborBoost: 0.20,
             maxFactsPerCharacter: 8,
             foldTokenThreshold: 3500,
-            // 人物重要度三级差异化预算（核心高预算 / 主要中预算 / 次要低预算，全部可自定义）
+            // Ngân sách phân cấp ba bậc theo độ quan trọng của nhân vật (cốt lõi ngân sách cao / chủ yếu vừa / phụ thấp, tất cả đều tùy chỉnh được)
             characterTiers: {
-                core: { label: '核心人物', tokenBudget: 3500, maxFacts: 15, foldFacts: 36 },
-                major: { label: '主要角色', tokenBudget: 1600, maxFacts: 8, foldFacts: 20 },
-                minor: { label: '次要配角', tokenBudget: 600, maxFacts: 4, foldFacts: 10 }
+                core: { label: 'Nhân vật cốt lõi', tokenBudget: 3500, maxFacts: 15, foldFacts: 36 },
+                major: { label: 'Nhân vật chủ yếu', tokenBudget: 1600, maxFacts: 8, foldFacts: 20 },
+                minor: { label: 'Vai phụ', tokenBudget: 600, maxFacts: 4, foldFacts: 10 }
             }
         },
 
-        // 6. Wiki 维护助手（Agent）：权限 readonly=只读核查 | ask=改前问我 | auto=自动修改
+        // 6. Trợ lý bảo trì Wiki (Agent): quyền readonly=chỉ đọc kiểm tra | ask=hỏi trước khi sửa | auto=tự động sửa
         agent: {
             permission: 'ask'
         },
 
-        // 7. 审核风控策略
+        // 7. Chính sách duyệt và kiểm soát rủi ro
         review: {
             policy: 'risk', // 'auto' | 'risk' | 'always'
             riskFlags: {

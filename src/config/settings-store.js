@@ -19,7 +19,7 @@ function deepMerge(target, source) {
     return out;
 }
 
-// 递归剥离任何密钥字段，确保脱敏配置与导出物物理不含 API Key
+// Đệ quy loại bỏ mọi trường khóa bí mật, bảo đảm cấu hình đã làm sạch và file xuất hoàn toàn không chứa API Key
 export function stripSecretsDeep(obj) {
     if (Array.isArray(obj)) {
         return obj.map((item) => stripSecretsDeep(item));
@@ -50,7 +50,7 @@ export class SettingsStore {
         } else {
             this.state = createDefaultSettings();
         }
-        // 确保至少保留一个默认 Profile
+        // Bảo đảm luôn giữ ít nhất một Profile mặc định
         if (!Array.isArray(this.state.api.profiles) || this.state.api.profiles.length === 0) {
             this.state.api.profiles = createDefaultSettings().api.profiles;
         }
@@ -85,7 +85,7 @@ export class SettingsStore {
         });
     }
 
-    // 密钥独立表 secrets（物理与 settings/blobs/commits 隔离）
+    // Bảng khóa bí mật riêng secrets (cách ly vật lý với settings/blobs/commits)
     async getApiKey(profileId) {
         if (!profileId) return '';
         const val = await this.storage.get('secrets', `apikey:${profileId}`);
@@ -140,7 +140,7 @@ export class SettingsStore {
         const parsed = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;
         const incoming = parsed?.settings || parsed;
         if (!isPlainObject(incoming)) {
-            throw new Error('无效的配置文件格式');
+            throw new Error('Định dạng file cấu hình không hợp lệ');
         }
         const merged = deepMerge(createDefaultSettings(), stripSecretsDeep(incoming));
         this.state = merged;

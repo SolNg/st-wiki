@@ -1,6 +1,6 @@
-// 输入栏发送进度与实时等待计时条：
-// 展示 WikiCore 记忆检索 -> 排序拼装 -> 等待回复中 / 输出中 的实时阶段链与精确等待秒数。
-// 默认紧贴酒馆 #send_form 正上方挂载，零侵入顶栏，兼容 SillyTavern 与手机端 TauriTavern。
+// Thanh tiến độ gửi và đồng hồ chờ thời gian thực trên ô nhập:
+// hiển thị chuỗi giai đoạn thời gian thực WikiCore truy xuất ký ức -> sắp xếp lắp ghép -> đang chờ trả lời / đang xuất, kèm số giây chờ chính xác.
+// Mặc định gắn sát ngay phía trên #send_form của Tavern, không xâm lấn thanh trên, tương thích SillyTavern và TauriTavern trên điện thoại.
 
 const ACTIVE_PHASES = new Set(['starting', 'retrieve', 'assemble', 'waiting', 'streaming']);
 
@@ -27,41 +27,41 @@ export function buildStatusSteps(state) {
     if (phase === 'idle') return [];
 
     if (phase === 'starting') {
-        return [{ label: '准备检索中', status: 'active' }];
+        return [{ label: 'Đang chuẩn bị truy xuất', status: 'active' }];
     }
 
     if (phase === 'retrieve') {
-        return [{ label: '检索记忆中', status: 'active' }];
+        return [{ label: 'Đang truy xuất ký ức', status: 'active' }];
     }
 
     if (phase === 'assemble') {
         return [
-            { label: '检索记忆', status: 'done' },
-            { label: '排序拼装中', status: 'active' }
+            { label: 'Truy xuất ký ức', status: 'done' },
+            { label: 'Đang sắp xếp lắp ghép', status: 'active' }
         ];
     }
 
     const prefix = usedRetrieval
         ? [
-            { label: '检索记忆', status: 'done' },
-            { label: '排序拼装', status: 'done' }
+            { label: 'Truy xuất ký ức', status: 'done' },
+            { label: 'Sắp xếp lắp ghép', status: 'done' }
         ]
-        : (meta?.degraded ? [{ label: '检索降级', status: 'warn' }] : []);
+        : (meta?.degraded ? [{ label: 'Truy xuất hạ cấp', status: 'warn' }] : []);
 
     if (phase === 'waiting') {
-        return [...prefix, { label: '等待回复中', status: 'active' }];
+        return [...prefix, { label: 'Đang chờ trả lời', status: 'active' }];
     }
 
     if (phase === 'streaming') {
-        return [...prefix, { label: '正在输出中', status: 'active' }];
+        return [...prefix, { label: 'Đang xuất', status: 'active' }];
     }
 
     if (phase === 'done') {
-        return [...prefix, { label: '回复完成', status: 'done' }];
+        return [...prefix, { label: 'Trả lời xong', status: 'done' }];
     }
 
     if (phase === 'stopped') {
-        return [...prefix, { label: meta?.reason === 'timeout' ? '等待超时' : '已中止', status: 'warn' }];
+        return [...prefix, { label: meta?.reason === 'timeout' ? 'Chờ quá thời gian' : 'Đã dừng', status: 'warn' }];
     }
 
     return [];
@@ -70,11 +70,11 @@ export function buildStatusSteps(state) {
 export function buildMetaText(state) {
     const parts = [];
     if (typeof state.ttftMs === 'number' && state.ttftMs >= 0) {
-        parts.push(`首字 ${formatElapsedSeconds(state.ttftMs)}`);
+        parts.push(`Chữ đầu ${formatElapsedSeconds(state.ttftMs)}`);
     }
     if (!state.meta?.bypassed && Number(state.meta?.hitCount) > 0) {
         const tokStr = formatCompactTokens(state.meta?.totalTokens);
-        parts.push(tokStr ? `${state.meta.hitCount}条·${tokStr}` : `${state.meta.hitCount}条`);
+        parts.push(tokStr ? `${state.meta.hitCount} mục·${tokStr}` : `${state.meta.hitCount} mục`);
     }
     return parts.join(' · ');
 }
@@ -208,7 +208,7 @@ export function createSendStatusController({
     function start({ stage = 'starting', meta: initMeta = {} } = {}) {
         if (!isAllowed()) return false;
 
-        // 同一轮已处于运行态：保持原始 startedAt 连续计时，仅推进阶段与合并元信息
+        // Cùng một lượt đã ở trạng thái chạy: giữ startedAt gốc để tính giờ liên tục, chỉ đẩy giai đoạn và gộp thông tin meta
         if (isActive()) {
             if (stage && stage !== 'starting') {
                 setStage(stage, initMeta);
@@ -228,7 +228,7 @@ export function createSendStatusController({
 
         startTickLoop(myRunId);
 
-        // 若仅有 GENERATION_STARTED 而宿主未走到 interceptor（如空聊天/特殊快捷生成），自动平滑切入等待回复中
+        // Nếu chỉ có GENERATION_STARTED mà host chưa đi tới interceptor (vd. chat rỗng/sinh nhanh đặc biệt), tự chuyển mượt sang đang chờ trả lời
         if (phase === 'starting' && waitingFallbackMs > 0) {
             fallbackTimer = setTimeout(() => {
                 fallbackTimer = null;
@@ -247,12 +247,12 @@ export function createSendStatusController({
         if (!isAllowed()) return false;
         if (!stage) return false;
 
-        // 流式阶段幂等短路：首字以后不再重复触发渲染
+        // Ngắt mạch lũy đẳng ở giai đoạn streaming: sau chữ đầu tiên không kích hoạt render lặp lại
         if (stage === 'streaming' && phase === 'streaming') {
             return true;
         }
 
-        // 若未经历 GENERATION_STARTED，从拦截器直接拉起本轮计时
+        // Nếu chưa trải qua GENERATION_STARTED, khởi động tính giờ lượt này thẳng từ bộ chặn
         if (!isActive()) {
             return start({ stage, meta: detail });
         }
@@ -346,7 +346,7 @@ export function mountSendStatusBar({ container = null, settingsStore = null } = 
 
     const sepEl = document.createElement('span');
     sepEl.className = 'wc-send-sep';
-    sepEl.textContent = '：';
+    sepEl.textContent = ': ';
 
     const stepsEl = document.createElement('span');
     stepsEl.className = 'wc-send-steps';
@@ -367,8 +367,8 @@ export function mountSendStatusBar({ container = null, settingsStore = null } = 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'wc-send-close';
-    closeBtn.setAttribute('aria-label', '收起状态提示');
-    closeBtn.title = '收起';
+    closeBtn.setAttribute('aria-label', 'Thu gọn gợi ý trạng thái');
+    closeBtn.title = 'Thu gọn';
     closeBtn.textContent = '×';
 
     rightWrap.append(timerEl, closeBtn);
@@ -383,7 +383,7 @@ export function mountSendStatusBar({ container = null, settingsStore = null } = 
             return true;
         }
 
-        // 优先紧贴酒馆输入表单 #send_form 正上方挂载（独立于 #qr--bar，兼容 QR 助手）
+        // Ưu tiên gắn sát ngay phía trên form nhập #send_form của Tavern (độc lập với #qr--bar, tương thích trợ lý QR)
         const sendForm = document.querySelector('#send_form');
         if (sendForm && sendForm.parentElement) {
             bar.classList.remove('wc-send-status-floating');
@@ -412,7 +412,7 @@ export function mountSendStatusBar({ container = null, settingsStore = null } = 
             return true;
         }
 
-        // 最终兜底：底部轻悬浮，确保任何魔改宿主或移动端壳子都能稳定看见等待秒数
+        // Chốt chặn cuối: nổi nhẹ ở đáy, bảo đảm mọi host đã độ hoặc vỏ di động đều thấy ổn định số giây chờ
         bar.classList.add('wc-send-status-floating');
         if (bar.parentElement !== document.body && document.body) {
             document.body.appendChild(bar);
@@ -489,7 +489,7 @@ export function mountSendStatusBar({ container = null, settingsStore = null } = 
         controller.hide();
     });
 
-    // 完成后轻点整条状态栏可立即收起；运行中点击不误关闭
+    // Sau khi hoàn tất, chạm nhẹ vào cả thanh trạng thái là thu gọn ngay; đang chạy thì chạm không đóng nhầm
     bar.addEventListener('click', () => {
         const cur = controller.getState();
         if (cur.visible && !cur.active) {

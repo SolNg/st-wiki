@@ -1,4 +1,4 @@
-// 写路径 Step 3：RP 专有逻辑体检（死人复活 / 楼层越界 / 别名撞车 / 缩水保护）与风控分流判定
+// Đường ghi Step 3: kiểm tra logic riêng của RP (người chết sống lại / tầng vượt khoảng / đụng biệt danh / bảo vệ chống co rút) và phân luồng kiểm soát rủi ro
 
 import { parsePageMarkdown, parseSectionBullets } from '../engine/markdown-ast.js';
 import { normalizePageId } from '../engine/vault-manager.js';
@@ -16,7 +16,7 @@ export function runRpLint({
         issues.push({ severity, code, page_id: pageId, line_number: lineNumber, detail });
     };
 
-    // 1. 解析全库页面元数据，建立状态表与别名表
+    // 1. Phân tích metadata mọi trang trong kho, lập bảng trạng thái và bảng biệt danh
     const statusById = new Map();
     const titleById = new Map();
     const aliasOwners = new Map(); // lowerAlias -> [{ pageId, title }]
@@ -31,7 +31,7 @@ export function runRpLint({
         if (fm.status) {
             statusById.set(pid, fm.status.toLowerCase());
         }
-        // 记录所有别名以检测撞车
+        // Ghi lại mọi biệt danh để phát hiện đụng độ
         for (const a of fm.aliases || []) {
             const key = String(a || '').trim().toLowerCase();
             if (!key) continue;
@@ -40,7 +40,7 @@ export function runRpLint({
         }
     }
 
-    // 同时检查旧库中已死亡的角色（防止本次变更把死人静默改成其他状态或直接让死人行动）
+    // Đồng thời kiểm tra nhân vật đã chết trong kho cũ (tránh lần thay đổi này âm thầm đổi người chết sang trạng thái khác hoặc cho người chết hành động luôn)
     const prevStatusById = new Map();
     for (const [relPath, content] of Object.entries(currentFiles)) {
         if (!relPath.startsWith('wiki/') || !relPath.endsWith('.md')) continue;
@@ -51,16 +51,16 @@ export function runRpLint({
         }
     }
 
-    // 1.5 关系过时检测：人物页事实已推进很远，但某条人际关系还停在很早的楼层。
-    // 防误报规则（与 profile-synthesizer 保持一致）：
-    // - 近期刚做过人物画像综合刷新（synthesized_through 距最新事实 < 60 楼）不重复误报；
-    // - 关系对象在停滞楼层之后从未在本页事实里再次出现过（久未登场的老熟人），不误报。
+    // 1.5 Phát hiện quan hệ lạc hậu: sự thật của trang nhân vật đã tiến rất xa, nhưng một mục quan hệ nhân vật vẫn dừng ở tầng rất sớm.
+    // Quy tắc chống báo nhầm (giữ nhất quán với profile-synthesizer):
+    // - Vừa làm mới tổng hợp hồ sơ nhân vật gần đây (synthesized_through cách sự thật mới nhất < 60 tầng) thì không báo nhầm lặp lại;
+    // - Đối tượng quan hệ sau tầng đứng lại chưa từng xuất hiện lại trong sự thật của trang (người quen cũ lâu không xuất hiện) thì không báo nhầm.
     for (const [relPath, content] of Object.entries(nextFiles)) {
         if (!relPath.startsWith('wiki/characters/') || !relPath.endsWith('.md')) continue;
         const pid = normalizePageId(relPath);
         const parsed = parsePageMarkdown(content);
-        const factSec = parsed.sections.find((x) => x.heading === '已知事实');
-        const relSec = parsed.sections.find((x) => x.heading === '人际关系');
+        const factSec = parsed.sections.find((x) => x.heading === 'Sự thật đã biết');
+        const relSec = parsed.sections.find((x) => x.heading === 'Quan hệ nhân vật');
         if (!factSec || !relSec) continue;
         const floorOf = (line) => {
             const s = String(line || '');
@@ -85,15 +85,15 @@ export function runRpLint({
                     const ff = floorOf(fb);
                     return ff != null && ff > f + 20 && fb.includes(targetName);
                 });
-                // 若在早期事实里确实出现过此人，但 f 楼之后从未再登场，说明是久未碰面的老熟人，不误报过时
+                // Nếu người này quả có xuất hiện trong sự thật thời kỳ đầu nhưng sau tầng f không xuất hiện lại, nghĩa là người quen cũ lâu không gặp, không báo nhầm là lạc hậu
                 if (seenAny && !seenLater) continue;
             }
             addIssue('WARNING', 'STALE_RELATION', pid,
-                `人际关系「${bullet.slice(0, 40)}」停在 F${f}，但本页事实已到 F${maxFactFloor}，建议对照原文核实并同步更新末尾楼层号`);
+                `Quan hệ nhân vật "${bullet.slice(0, 40)}" dừng ở F${f}, nhưng sự thật của trang này đã tới F${maxFactFloor}, nên đối chiếu nguyên văn để xác minh và cập nhật đồng bộ số tầng ở cuối`);
         }
     }
 
-    // 2. 别名撞车检测
+    // 2. Phát hiện đụng biệt danh
     for (const [key, owners] of aliasOwners.entries()) {
         if (owners.length > 1) {
             const names = owners.map((o) => o.title).join(' / ');
@@ -101,12 +101,12 @@ export function runRpLint({
                 'WARNING',
                 'ALIAS_COLLISION',
                 owners[0].pageId,
-                `别名“${owners[0].alias}”同时归属于多个词条：${names}（请在【提示词与约束 -> 强制正名映射表】或词条页消歧）`
+                `Biệt danh "${owners[0].alias}" đồng thời thuộc về nhiều mục từ: ${names} (hãy phân biệt trong [Prompt & ràng buộc -> Bảng ánh xạ tên chính bắt buộc] hoặc ngay trên trang mục từ)`
             );
         }
     }
 
-    // 3. 单页非预期缩水 >30% 检测
+    // 3. Phát hiện một trang co rút ngoài dự kiến >30%
     for (const [relPath, before] of Object.entries(currentFiles)) {
         if (!relPath.startsWith('wiki/') || !relPath.endsWith('.md')) continue;
         const after = nextFiles[relPath];
@@ -120,18 +120,18 @@ export function runRpLint({
                     'WARNING',
                     'UNEXPECTED_SHRINK',
                     pid,
-                    `页面 ${relPath} 内容缩水 ${pct}%（${before.length} → ${after.length} 字符），疑似信息丢失`
+                    `Trang ${relPath} bị co rút nội dung ${pct}% (${before.length} → ${after.length} ký tự), nghi mất thông tin`
                 );
                 riskSignals.push({
                     kind: 'shrinkOver30',
                     entity: titleById.get(pid) || pid,
-                    detail: `${relPath} 缩水 ${pct}%`
+                    detail: `${relPath} co rút ${pct}%`
                 });
             }
         }
     }
 
-    // 4. 基于 changeset 的实时事件体检（死人复活 + 楼层越界）
+    // 4. Kiểm tra sự kiện thời gian thực dựa trên changeset (người chết sống lại + tầng vượt khoảng)
     if (changeset && Array.isArray(changeset.events)) {
         for (const ev of changeset.events) {
             const fl = Number(ev.floor) || 0;
@@ -140,7 +140,7 @@ export function runRpLint({
                     'ERROR',
                     'FLOOR_OUT_OF_RANGE',
                     'timeline',
-                    `事件楼层号 F${fl} 越界（有效楼层范围 1..${maxValidFloor}）：${ev.summary}`
+                    `Số tầng sự kiện F${fl} vượt khoảng (khoảng tầng hợp lệ 1..${maxValidFloor}): ${ev.summary}`
                 );
             }
 
@@ -153,12 +153,12 @@ export function runRpLint({
                             'ERROR',
                             'DEAD_ACTOR_REVIVED',
                             pid,
-                            `已死亡角色“${actor}”(status=dead) 在 F${fl} 作为客观事实(fact)行动者出现：“${ev.summary}”`
+                            `Nhân vật đã chết "${actor}" (status=dead) xuất hiện ở F${fl} với tư cách người hành động trong sự thật khách quan (fact): "${ev.summary}”`
                         );
                         riskSignals.push({
                             kind: 'conflictAlert',
                             entity: actor,
-                            detail: `死人复活告警：${actor} 在 F${fl} 作为 fact 行动者`
+                            detail: `Cảnh báo người chết sống lại: ${actor} ở F${fl} là người hành động trong fact`
                         });
                     }
                 }
@@ -179,10 +179,10 @@ export function runRpLint({
     };
 }
 
-// 别名感知的断链解析：WASM wiki_lint 只按页标题精确匹配 [[双链]]，
-// 但正文常使用别名、小名或简称（如 小雪->林雪、寒->沈寒、半枚残玉->残月玉佩）。
-// 若目标能被页标题、aliases、强制正名表、小名规则或唯一后缀确定，就不算断链；
-// 无法确定的断链仅作提示降为 WARNING，不计入 ERROR。
+// Phân giải liên kết hỏng có nhận biết biệt danh: WASM wiki_lint chỉ khớp [[liên kết đôi]] chính xác theo tiêu đề trang,
+// nhưng thân văn hay dùng biệt danh, tên mụ hoặc tên gọi tắt (vd. Tiểu Tuyết->Lâm Tuyết, Hàn->Thẩm Hàn, nửa mảnh ngọc tàn->ngọc bội Tàn Nguyệt).
+// Nếu đích có thể được xác định qua tiêu đề trang, aliases, bảng tên chính bắt buộc, quy tắc tên mụ hoặc hậu tố duy nhất thì không tính là liên kết hỏng;
+// liên kết hỏng không xác định được chỉ làm gợi ý, hạ xuống WARNING, không tính vào ERROR.
 export function buildLinkResolver(nextFiles = {}, canonicalAliases = []) {
     const titles = [];
     const aliasToTitle = new Map(); // lowerAlias -> title
@@ -210,15 +210,30 @@ export function resolveLinkTarget(target, resolver) {
     if (!clean) return null;
     const lower = clean.toLowerCase();
     if (resolver.aliasToTitle.has(lower)) return resolver.aliasToTitle.get(lower);
-    // 小名规则：「小雪」-> 标题或别名以「雪」结尾或等于「雪」
+    // Quy tắc tên mụ: "Tiểu Tuyết"/"小雪" -> tiêu đề hoặc biệt danh kết thúc bằng "Tuyết" hoặc bằng đúng "Tuyết"
     if (clean.length >= 2 && clean.startsWith('小')) {
         const core = clean.slice(1).toLowerCase();
         if (resolver.aliasToTitle.has(core)) return resolver.aliasToTitle.get(core);
         const hits = resolver.titles.filter((ttl) => ttl.toLowerCase().endsWith(core));
         if (hits.length === 1) return hits[0];
     }
-    // 简称规则：目标是某标题的唯一后缀
-    const suffixHits = resolver.titles.filter((ttl) => ttl.length > clean.length && ttl.toLowerCase().endsWith(lower));
+    // Tiền tố thân mật tiếng Việt: "Tiểu Tuyết" / "A Tuyết" / "bé Tuyết" -> tiêu đề kết thúc bằng nguyên từ "Tuyết"
+    const viPet = clean.normalize('NFC').match(/^(?:tiểu|a|bé|tiểu thư|cô bé)\s+(.+)$/iu);
+    if (viPet) {
+        const core = viPet[1].trim().toLowerCase();
+        if (resolver.aliasToTitle.has(core)) return resolver.aliasToTitle.get(core);
+        const hits = resolver.titles.filter((ttl) => {
+            const t = ttl.normalize('NFC').toLowerCase();
+            return t === core || t.endsWith(' ' + core);
+        });
+        if (hits.length === 1) return hits[0];
+    }
+    // Quy tắc tên gọi tắt: đích là hậu tố duy nhất của một tiêu đề nào đó
+    // (chữ Hán khớp hậu tố chuỗi; tên Latin/tiếng Việt phải khớp trọn âm tiết, tránh "uyết" khớp vào "Lâm Tuyết")
+    const isCjkTarget = /[\u3400-\u9fff]/.test(clean);
+    const suffixHits = resolver.titles.filter((ttl) => ttl.length > clean.length && (isCjkTarget
+        ? ttl.toLowerCase().endsWith(lower)
+        : ttl.normalize('NFC').toLowerCase().endsWith(' ' + lower.normalize('NFC'))));
     if (suffixHits.length === 1) return suffixHits[0];
     return null;
 }
@@ -227,8 +242,8 @@ export function runCombinedLint({ stagingVault, currentFiles, nextFiles, changes
     const wasmLint = stagingVault.runLint(true);
     const rpLint = runRpLint({ currentFiles, nextFiles, changeset, maxValidFloor });
 
-    // 断链后处理：别名可解析的直接消解；不可解析的降级 WARNING（指向未建页不是致命错误，
-    // 且体检跑的是全库，历史断链若计 ERROR 会滚雪球卡死每一批新批次）
+    // Hậu xử lý liên kết hỏng: phân giải được qua biệt danh thì xóa luôn; không phân giải được thì hạ xuống WARNING (trỏ tới trang chưa lập không phải lỗi chí mạng,
+    // và kiểm tra chạy trên toàn kho, liên kết hỏng lịch sử nếu tính ERROR sẽ lăn cầu tuyết chặn đứng mọi lô mới)
     const resolver = buildLinkResolver(nextFiles, canonicalAliases);
     const issues = [];
     for (const iss of [...wasmLint.issues, ...rpLint.issues]) {
@@ -236,8 +251,8 @@ export function runCombinedLint({ stagingVault, currentFiles, nextFiles, changes
         const m = String(iss.detail || '').match(/target page '([^']+)'/) || String(iss.detail || '').match(/\[\[(.+?)\]\]/);
         const target = m ? m[1] : '';
         const resolved = target ? resolveLinkTarget(target, resolver) : null;
-        if (resolved) continue; // 别名/小名/简称可达，不算问题
-        issues.push({ ...iss, severity: 'WARNING', detail: `${iss.detail}（指向未建页，已降级为提示，不阻塞入库）` });
+        if (resolved) continue; // Tới được qua biệt danh/tên mụ/tên gọi tắt, không tính là vấn đề
+        issues.push({ ...iss, severity: 'WARNING', detail: `${iss.detail} (trỏ tới trang chưa lập, đã hạ thành gợi ý, không chặn nhập kho)` });
     }
 
     const count = (sev) => issues.filter((i) => i.severity === sev).length;
@@ -259,8 +274,8 @@ export function evaluateReviewGate({ combinedLint, mergerRiskSignals = [], setti
     const flags = settings?.review?.riskFlags || {};
     const allRisks = [...(mergerRiskSignals || []), ...(combinedLint?.riskSignals || [])];
 
-    // 区分“阻塞性致命逻辑错误”与“普通图谱断链提示”：
-    // BROKEN_LINK 在长线 RP 中极常见（AI 提及未建页名词），不作为强制拦截审核条件，防止历史断链滚雪球卡死后续批次！
+    // Phân biệt "lỗi logic chí mạng gây chặn" với "gợi ý liên kết hỏng thông thường trong đồ thị":
+    // BROKEN_LINK cực kỳ phổ biến trong RP dài (AI nhắc tới danh từ chưa lập trang), không dùng làm điều kiện bắt buộc chặn để duyệt, tránh liên kết hỏng lịch sử lăn cầu tuyết chặn đứng các lô sau!
     const blockingErrors = (combinedLint?.issues || []).filter(
         (iss) => iss.severity === 'ERROR' && iss.code !== 'BROKEN_LINK'
     );
@@ -268,18 +283,18 @@ export function evaluateReviewGate({ combinedLint, mergerRiskSignals = [], setti
     const reasons = [];
 
     if (policy === 'always') {
-        reasons.push('当前审核策略设为「每批均需人工审批」');
+        reasons.push('Chính sách duyệt hiện tại là "mọi lô đều cần người duyệt"');
     } else if (policy === 'auto') {
-        // 全自动静默入库模式：仅在“死人复活”这种严重设定崩坏时拦截，普通问题直接放行入库
+        // Chế độ nhập kho im lặng hoàn toàn tự động: chỉ chặn khi thiết lập sụp đổ nghiêm trọng như "người chết sống lại", vấn đề thông thường cho qua nhập kho luôn
         const deadErrs = blockingErrors.filter((e) => e.code === 'DEAD_ACTOR_REVIVED');
         for (const de of deadErrs) {
-            reasons.push(`死人复活告警：${de.detail}`);
+            reasons.push(`Cảnh báo người chết sống lại: ${de.detail}`);
         }
     } else {
-        // 默认 risk 模式：仅拦截致命逻辑 ERROR（死人复活/楼层越界/缺失源文件）或用户勾选的高风险变更
+        // Chế độ risk mặc định: chỉ chặn ERROR logic chí mạng (người chết sống lại/tầng vượt khoảng/thiếu file nguồn) hoặc thay đổi rủi ro cao mà người dùng đã đánh dấu
         if (blockingErrors.length > 0) {
             const first = blockingErrors[0];
-            reasons.push(`存在 ${blockingErrors.length} 项逻辑错误（${first.code}：${first.detail.slice(0, 48)}）`);
+            reasons.push(`Có ${blockingErrors.length} lỗi logic (${first.code}: ${first.detail.slice(0, 48)})`);
         }
         for (const r of allRisks) {
             if (flags[r.kind] !== false) {

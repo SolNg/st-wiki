@@ -1,17 +1,17 @@
-// 楼层定义（全插件统一，禁止再用 !is_system 计数）：
-// 楼层号 = 消息在酒馆 chat 数组中的位置（1-based，与酒馆 mesid + 1 一致）。
+// Định nghĩa tầng (thống nhất toàn plugin, cấm đếm bằng !is_system nữa):
+// Số tầng = vị trí của tin nhắn trong mảng chat của Tavern (1-based, khớp với mesid + 1 của Tavern).
 //
-// 为什么不能用 is_system 过滤：
-// 酒馆 /hide 的实现（chats.js hideChatMessageRange）只是把目标消息的
-// is_system 置为 true，消息本体（name / is_user / mes）仍完整保留在
-// chat 数组与聊天文件里。被隐藏的是「正常对话」，不是系统消息。
-// 用 !is_system 计数会把隐藏楼全部丢掉，且 compiledThrough（计数单位）
-// 与切片下标（数组位置单位）错位，批次越跑越偏。
+// Vì sao không được lọc bằng is_system:
+// Cách cài đặt /hide của Tavern (hideChatMessageRange trong chats.js) chỉ đặt
+// is_system của tin đích thành true, bản thân tin (name / is_user / mes) vẫn được giữ đầy đủ trong
+// mảng chat và file chat. Thứ bị ẩn là "hội thoại bình thường", không phải tin hệ thống.
+// Đếm bằng !is_system sẽ làm rơi mất mọi tầng ẩn, và compiledThrough (đơn vị đếm)
+// lệch với chỉ số lát cắt (đơn vị vị trí mảng), lô càng chạy càng lệch.
 //
-// 真正要排除的只有：
-// - 空消息（mes/content 为空）
-// - 酒馆注释消息（/comment，extra.type === 'comment'，不属于剧情）
-// 旁白（/sys，extra.type === 'narrator'）是剧情内容，保留编译。
+// Thứ thực sự cần loại trừ chỉ gồm:
+// - Tin rỗng (mes/content rỗng)
+// - Tin chú thích của Tavern (/comment, extra.type === 'comment', không thuộc cốt truyện)
+// Lời dẫn chuyện (/sys, extra.type === 'narrator') là nội dung cốt truyện, vẫn biên soạn.
 
 export function isCompilableMessage(msg) {
     if (!msg || typeof msg !== 'object') return false;
@@ -21,20 +21,20 @@ export function isCompilableMessage(msg) {
     return true;
 }
 
-// 全部楼层数（数组位置口径，compiledThrough 与批次区间都用这个口径）
+// Tổng số tầng (tính theo vị trí mảng, compiledThrough và khoảng lô đều dùng cách tính này)
 export function totalFloors(messages) {
     return Array.isArray(messages) ? messages.length : 0;
 }
 
-// 可编译楼层数（仅用于展示/预扫统计，不参与 compiledThrough 计算）
+// Số tầng có thể biên soạn (chỉ dùng để hiển thị/thống kê quét trước, không tham gia tính compiledThrough)
 export function countCompilableFloors(messages) {
     if (!Array.isArray(messages)) return 0;
     return messages.filter(isCompilableMessage).length;
 }
 
-// 计算需要自动隐藏（/hide）的连续 0-based 索引区间：
-// - 只隐藏已入库楼层中超出最近 overlap 缓冲的部分（hideThrough = min(compiledThrough, total) - overlap），
-// - 自动跳过已经隐藏（is_system === true）的楼层，合并为紧凑连续段避免重复操作。
+// Tính các khoảng chỉ số 0-based liên tục cần tự động ẩn (/hide):
+// - Chỉ ẩn phần đã nhập kho nằm ngoài vùng đệm overlap gần nhất (hideThrough = min(compiledThrough, total) - overlap),
+// - Tự bỏ qua tầng đã ẩn (is_system === true), gộp thành các đoạn liên tục gọn gàng để tránh thao tác lặp.
 export function computeAutoHideRanges(messages, { compiledThrough = 0, overlap = 4 } = {}) {
     const msgs = Array.isArray(messages) ? messages : [];
     const safeOverlap = Math.max(0, Number(overlap) || 0);
@@ -75,10 +75,10 @@ export function computeAutoHideRanges(messages, { compiledThrough = 0, overlap =
 export function formatAutoHideRanges(ranges = []) {
     return (ranges || [])
         .map((r) => (r.startIdx === r.endIdx ? `#${r.startIdx}` : `#${r.startIdx}–#${r.endIdx}`))
-        .join('、');
+        .join(', ');
 }
 
-// 合并重叠或首尾相连的 0-based 区间 [{ startIdx, endIdx }]
+// Gộp các khoảng 0-based chồng lấn hoặc nối đầu-cuối [{ startIdx, endIdx }]
 export function mergeIndexRanges(ranges = []) {
     const normalized = (ranges || [])
         .map((r) => {
@@ -102,7 +102,7 @@ export function mergeIndexRanges(ranges = []) {
     return out;
 }
 
-// 提取 >= keepHiddenBeforeIdx 的差额区间（回滚到更早版本时，只恢复多隐藏的那段，不碰新版本之前仍已编译的楼层，更不碰用户手动 /hide 的楼）
+// Lấy các khoảng chênh lệch >= keepHiddenBeforeIdx (khi khôi phục về phiên bản sớm hơn, chỉ bỏ ẩn đoạn bị ẩn dư, không động tới tầng vẫn còn được biên soạn trước phiên bản mới, càng không động tới tầng người dùng tự /hide)
 export function extractRangesFrom(ranges = [], keepHiddenBeforeIdx = 0) {
     const minIdx = Math.max(0, Math.floor(Number(keepHiddenBeforeIdx) || 0));
     const merged = mergeIndexRanges(ranges);
@@ -115,7 +115,7 @@ export function extractRangesFrom(ranges = [], keepHiddenBeforeIdx = 0) {
     return out;
 }
 
-// 精确区间减法：从 sourceRanges 中扣掉 removeRanges（用于回滚恢复部分楼层后扣减隐藏账本，避免日后误恢复用户手动 /hide 的同段楼层）
+// Phép trừ khoảng chính xác: trừ removeRanges khỏi sourceRanges (dùng để trừ sổ ẩn sau khi khôi phục một phần tầng, tránh sau này khôi phục nhầm cùng đoạn tầng mà người dùng tự /hide)
 export function subtractIndexRanges(sourceRanges = [], removeRanges = []) {
     const src = mergeIndexRanges(sourceRanges);
     const rem = mergeIndexRanges(removeRanges);
@@ -141,7 +141,7 @@ export function subtractIndexRanges(sourceRanges = [], removeRanges = []) {
     return mergeIndexRanges(out);
 }
 
-// 边界楼层锚点指纹：对 messages[compiledThrough - 1] 生成稳定轻量签名（不依赖宿主事件参数，可精准检出删除中间旧楼造成的下标整体偏移）
+// Dấu vân tay mỏ neo tầng biên: sinh chữ ký nhẹ ổn định cho messages[compiledThrough - 1] (không phụ thuộc tham số sự kiện của host, phát hiện chính xác việc xóa tầng cũ ở giữa làm chỉ số lệch toàn bộ)
 function fnv1aHex(str) {
     let h = 0x811c9dc5;
     const s = String(str || '');
@@ -178,7 +178,7 @@ export function detectFloorShift(messages, boundaryAnchor, compiledThrough = 0) 
             shifted: true,
             expectedFloor,
             currentTotal: msgs.length,
-            reason: `当前仅剩 ${msgs.length} 楼，小于已编译进度 F${expectedFloor}`
+            reason: `Hiện chỉ còn ${msgs.length} tầng, ít hơn tiến độ đã biên soạn F${expectedFloor}`
         };
     }
     if (boundaryAnchor?.floor > 0 && boundaryAnchor?.sig) {
@@ -188,14 +188,14 @@ export function detectFloorShift(messages, boundaryAnchor, compiledThrough = 0) 
                 shifted: true,
                 expectedFloor: boundaryAnchor.floor,
                 currentTotal: msgs.length,
-                reason: `第 F${boundaryAnchor.floor} 楼内容指纹已变化（可能删除了中间旧楼导致楼层编号整体偏移）`
+                reason: `Dấu vân tay nội dung của tầng F${boundaryAnchor.floor} đã thay đổi (có thể đã xóa tầng cũ ở giữa khiến số tầng bị lệch toàn bộ)`
             };
         }
     }
     return { shifted: false, expectedFloor, currentTotal: msgs.length, reason: '' };
 }
 
-// 在酒馆宿主中取消隐藏指定区间（只针对当前仍处于 is_system === true 的楼层，绝不误伤未隐藏楼）
+// Bỏ ẩn khoảng chỉ định trên host Tavern (chỉ nhắm vào tầng hiện vẫn đang is_system === true, tuyệt không đụng nhầm tầng chưa ẩn)
 export async function applyUnhideRangesInHost(stContext, rawRanges = []) {
     if (!stContext || !Array.isArray(stContext.chat) || stContext.chat.length === 0) {
         return { ok: false, unhiddenCount: 0, ranges: [], method: 'no-context' };
@@ -238,7 +238,7 @@ export async function applyUnhideRangesInHost(stContext, rawRanges = []) {
             method = 'hideChatMessageRange';
             appliedByHostApi = true;
         } catch (err) {
-            console.warn('[ST-WikiCore] hideChatMessageRange(unhide) 失败，回退降级路径:', err);
+            console.warn('[ST-WikiCore] hideChatMessageRange(unhide) thất bại, lùi về đường hạ cấp:', err);
         }
     }
 
@@ -263,7 +263,7 @@ export async function applyUnhideRangesInHost(stContext, rawRanges = []) {
                 appliedByHostApi = true;
             }
         } catch (err) {
-            console.warn('[ST-WikiCore] /unhide 命令执行失败，回退直接恢复:', err);
+            console.warn('[ST-WikiCore] Lệnh /unhide thất bại, lùi về khôi phục trực tiếp:', err);
         }
     }
 
@@ -287,7 +287,7 @@ export async function applyUnhideRangesInHost(stContext, rawRanges = []) {
                 await stContext.saveChatConditional();
             }
         } catch (err) {
-            console.warn('[ST-WikiCore] 取消隐藏后 saveChat 失败:', err);
+            console.warn('[ST-WikiCore] saveChat thất bại sau khi bỏ ẩn:', err);
         }
     }
 
@@ -299,7 +299,7 @@ export async function applyUnhideRangesInHost(stContext, rawRanges = []) {
     };
 }
 
-// 在酒馆宿主中把已总结楼层设为隐藏态（兼容 ST 原生 hideChatMessageRange / /hide 命令 / 直接改 is_system + saveChat）
+// Đặt các tầng đã tóm tắt sang trạng thái ẩn trên host Tavern (tương thích hideChatMessageRange gốc của ST / lệnh /hide / sửa thẳng is_system + saveChat)
 export async function applyAutoHideInHost(stContext, { compiledThrough = 0, overlap = 4 } = {}) {
     if (!stContext || !Array.isArray(stContext.chat) || stContext.chat.length === 0) {
         return { ok: false, hiddenCount: 0, ranges: [], hideThroughFloor: 0, method: 'no-context' };
@@ -313,7 +313,7 @@ export async function applyAutoHideInHost(stContext, { compiledThrough = 0, over
     let method = 'direct';
     let appliedByHostApi = false;
 
-    // 1. 优先调用 SillyTavern 官方 hideChatMessageRange(start, end, unhide=false)
+    // 1. Ưu tiên gọi hideChatMessageRange(start, end, unhide=false) chính thức của SillyTavern
     if (typeof stContext.hideChatMessageRange === 'function') {
         try {
             for (const r of plan.ranges) {
@@ -322,11 +322,11 @@ export async function applyAutoHideInHost(stContext, { compiledThrough = 0, over
             method = 'hideChatMessageRange';
             appliedByHostApi = true;
         } catch (err) {
-            console.warn('[ST-WikiCore] hideChatMessageRange 调用失败，回退降级路径:', err);
+            console.warn('[ST-WikiCore] Gọi hideChatMessageRange thất bại, lùi về đường hạ cấp:', err);
         }
     }
 
-    // 2. 其次尝试通过酒馆斜杠命令 /hide start-end 执行（部分版本或 TauriTavern 仅暴露命令入口）
+    // 2. Kế đến thử chạy qua lệnh gạch chéo /hide start-end của Tavern (một số phiên bản hoặc TauriTavern chỉ mở điểm vào là lệnh)
     if (!appliedByHostApi && (typeof stContext.executeSlashCommandsWithOptions === 'function' || typeof stContext.executeSlashCommands === 'function')) {
         try {
             for (const r of plan.ranges) {
@@ -337,7 +337,7 @@ export async function applyAutoHideInHost(stContext, { compiledThrough = 0, over
                     await stContext.executeSlashCommands(`/hide ${arg}`);
                 }
             }
-            // 校验宿主 chat 是否确实已被标记为 is_system
+            // Kiểm tra chat của host có thật sự đã được đánh dấu is_system chưa
             const allMarked = plan.ranges.every((r) => {
                 for (let i = r.startIdx; i <= r.endIdx; i++) {
                     if (!stContext.chat[i]?.is_system) return false;
@@ -349,11 +349,11 @@ export async function applyAutoHideInHost(stContext, { compiledThrough = 0, over
                 appliedByHostApi = true;
             }
         } catch (err) {
-            console.warn('[ST-WikiCore] /hide 斜杠命令执行失败，回退直接标记:', err);
+            console.warn('[ST-WikiCore] Lệnh gạch chéo /hide thất bại, lùi về đánh dấu trực tiếp:', err);
         }
     }
 
-    // 3. 最终兜底：直接改 chat[i].is_system = true、同步 DOM 属性并调用 saveChat 落盘
+    // 3. Chốt chặn cuối: sửa thẳng chat[i].is_system = true, đồng bộ thuộc tính DOM và gọi saveChat ghi xuống đĩa
     if (!appliedByHostApi) {
         for (const r of plan.ranges) {
             for (let i = r.startIdx; i <= r.endIdx; i++) {
@@ -374,7 +374,7 @@ export async function applyAutoHideInHost(stContext, { compiledThrough = 0, over
                 await stContext.saveChatConditional();
             }
         } catch (err) {
-            console.warn('[ST-WikiCore] 自动隐藏后 saveChat 失败:', err);
+            console.warn('[ST-WikiCore] saveChat thất bại sau khi tự động ẩn:', err);
         }
         method = 'direct-is-system';
     }

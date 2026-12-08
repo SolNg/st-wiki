@@ -1,4 +1,4 @@
-// 页签 2：Wiki 知识库编辑器（分类筛选、WASM 混合检索分数、卡片表单/源码双模编辑、双链跳转、原楼层浮窗、小节/整页锁、重命名与合并）
+// Tab 2: Trình biên tập kho tri thức Wiki (lọc phân loại, điểm truy xuất lai WASM, sửa hai chế độ form thẻ/mã nguồn, nhảy liên kết đôi, cửa sổ nổi tầng gốc, khóa mục/cả trang, đổi tên và gộp)
 
 import {
     CHARACTER_STANDARD_SECTIONS,
@@ -21,15 +21,15 @@ const LOCK_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" st
 const UNLOCK_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.6-1.3"/></svg>`;
 
 const CATEGORIES = [
-    { id: 'all', label: '全部' },
-    { id: '_meta', label: '全局快照' },
-    { id: 'character', label: '人物' },
-    { id: 'location', label: '地点' },
-    { id: 'faction', label: '势力' },
-    { id: 'item', label: '物品' },
-    { id: 'lore', label: '设定' },
-    { id: 'episode', label: '幕与卷' },
-    { id: 'raw', label: '原始楼层' }
+    { id: 'all', label: 'Tất cả' },
+    { id: '_meta', label: 'Ảnh chụp toàn cục' },
+    { id: 'character', label: 'Nhân vật' },
+    { id: 'location', label: 'Địa điểm' },
+    { id: 'faction', label: 'Thế lực' },
+    { id: 'item', label: 'Vật phẩm' },
+    { id: 'lore', label: 'Thiết lập' },
+    { id: 'episode', label: 'Màn và quyển' },
+    { id: 'raw', label: 'Tầng gốc' }
 ];
 
 const CATEGORY_ORDER = {
@@ -43,7 +43,7 @@ const CATEGORY_ORDER = {
     arc: 8
 };
 
-// 从条目文本中剥离 cite:raw/...#Fxxxx 底层溯源尾巴，同时提取楼层号供清爽胶囊展示
+// Bóc đuôi truy vết gốc cite:raw/...#Fxxxx khỏi văn bản mục, đồng thời lấy số tầng để hiển thị dạng viên nang gọn
 function parseDisplayBullet(rawLine) {
     let text = String(rawLine || '');
     let floorNum = null;
@@ -57,7 +57,7 @@ function parseDisplayBullet(rawLine) {
         if (floorNum === null) floorNum = Number(prefixFloor[1]);
         text = text.slice(prefixFloor[0].length).trim();
     }
-    // 顺手把 [[实体名]] 渲染为干净可读文本（详情或预览里保留交互双链）
+    // Tiện tay render [[tên thực thể]] thành văn bản sạch dễ đọc (ở chi tiết hoặc xem trước thì giữ liên kết đôi tương tác)
     const cleanText = text.replace(/\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g, (_m, t, d) => d || t);
     return { cleanText, floorNum, rawLine };
 }
@@ -78,12 +78,12 @@ function renderPreviewHtml(markdown) {
 
     const formatInline = (text) => {
         let html = esc(text);
-        // [[target|display]] -> 可点击页内跳转按钮
+        // [[target|display]] -> nút nhảy trong trang có thể bấm
         html = html.replace(/\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g, (_m, target, display) => {
             const label = display || target;
             return `<button type="button" class="wc-wikilink" data-jump-page="${esc(target.trim())}">${esc(label.trim())}</button>`;
         });
-        // #F0540 或 [F540] -> 原楼层浮窗触发按钮
+        // #F0540 hoặc [F540] -> nút mở cửa sổ nổi tầng gốc
         html = html.replace(/(?:cite:[^\s#]+)?#F(\d+)/gi, (_m, num) => {
             return `<button type="button" class="wc-floor-link" data-floor-num="${Number(num)}">#F${num}</button>`;
         });
@@ -109,7 +109,7 @@ function renderPreviewHtml(markdown) {
             }
             const cleanH = t.replace(/^##\s+/, '').replace(/<!--\s*locked\s*-->/i, '').trim();
             const isL = /<!--\s*locked\s*-->/i.test(t);
-            out.push(`<h2>${esc(cleanH)}${isL ? ' <span class="wc-tag">已锁定</span>' : ''}</h2>`);
+            out.push(`<h2>${esc(cleanH)}${isL ? ' <span class="wc-tag">Đã khóa</span>' : ''}</h2>`);
         } else if (/^###\s+/.test(t)) {
             if (inList) {
                 out.push('</ul>');
@@ -131,7 +131,7 @@ function renderPreviewHtml(markdown) {
         }
     }
     if (inList) out.push('</ul>');
-    return out.join('\n') || '<p class="wc-muted">暂无正文内容</p>';
+    return out.join('\n') || '<p class="wc-muted">Chưa có nội dung chính</p>';
 }
 
 export function createWikiEditorTab(app) {
@@ -167,7 +167,7 @@ export function createWikiEditorTab(app) {
             document.body.appendChild(floorDialog);
         }
         const renderPop = () => {
-            const rawText = msg ? (msg.mes || msg.content || '') : `未在当前聊天中找到第 ${floorNum} 楼原文。`;
+            const rawText = msg ? (msg.mes || msg.content || '') : `Không tìm thấy nguyên văn tầng thứ ${floorNum} trong hội thoại hiện tại.`;
             const stripTags = app.settingsStore.get()?.prompts?.stripTags;
             const displayText = floorShowRaw
                 ? rawText
@@ -176,14 +176,14 @@ export function createWikiEditorTab(app) {
             floorDialog.setAttribute('data-wc-theme', app.settingsStore.get().theme || 'auto');
             floorDialog.innerHTML = `
                 <div class="wc-header">
-                    <h3 class="wc-title">原楼层 #F${floorNum}${msg ? ` · ${esc(msg.name || (msg.is_user ? '主角' : '角色'))}` : ''}</h3>
+                    <h3 class="wc-title">Tầng gốc #F${floorNum}${msg ? ` · ${esc(msg.name || (msg.is_user ? 'Nhân vật chính' : 'Nhân vật'))}` : ''}</h3>
                     <div class="wc-header-actions">
-                        <button type="button" class="wc-btn wc-btn-sm" data-toggle-raw>${floorShowRaw ? '仅看纯剧情' : '原始源码'}</button>
-                        <button type="button" class="wc-btn wc-btn-sm" data-close-pop>关闭</button>
+                        <button type="button" class="wc-btn wc-btn-sm" data-toggle-raw>${floorShowRaw ? 'Chỉ xem cốt truyện thuần' : 'Mã nguồn gốc'}</button>
+                        <button type="button" class="wc-btn wc-btn-sm" data-close-pop>Đóng</button>
                     </div>
                 </div>
                 <div class="wc-panel-inner" style="overflow-y:auto;flex:1 1 auto;">
-                    <div class="wc-preview-box" style="white-space:pre-wrap;">${esc(displayText || '（清洗后正文为空，可点右上角查看原始源码）')}</div>
+                    <div class="wc-preview-box" style="white-space:pre-wrap;">${esc(displayText || '(Nội dung sau khi làm sạch trống, có thể bấm góc trên phải để xem mã nguồn gốc)')}</div>
                 </div>
             `;
             floorDialog.querySelector('[data-toggle-raw]').addEventListener('click', () => {
@@ -223,22 +223,22 @@ export function createWikiEditorTab(app) {
         itemDialog.setAttribute('data-wc-theme', app.settingsStore.get().theme || 'auto');
         itemDialog.innerHTML = `
             <div class="wc-header">
-                <h3 class="wc-title">${esc(sec.heading)} · 条目详情</h3>
+                <h3 class="wc-title">${esc(sec.heading)} · Chi tiết mục</h3>
                 <div class="wc-header-actions">
-                    ${info.floorNum ? `<button type="button" class="wc-btn wc-btn-sm" data-pop-floor="${info.floorNum}">看 F${info.floorNum} 原话</button>` : ''}
-                    <button type="button" class="wc-btn wc-btn-sm" data-close-item>关闭</button>
+                    ${info.floorNum ? `<button type="button" class="wc-btn wc-btn-sm" data-pop-floor="${info.floorNum}">Xem lời gốc F${info.floorNum}</button>` : ''}
+                    <button type="button" class="wc-btn wc-btn-sm" data-close-item>Đóng</button>
                 </div>
             </div>
             <div class="wc-panel-inner" style="overflow-y:auto;flex:1 1 auto;">
                 <label class="wc-field">
-                    <span class="wc-label">条目内容（保存时自动保留底层溯源标记）</span>
+                    <span class="wc-label">Nội dung mục (khi lưu tự giữ dấu truy vết gốc bên dưới)</span>
                     <textarea class="wc-textarea" id="wc-item-edit-box" rows="6">${esc(rawLine.replace(/\s*cite:[^\s#]+(?:#F\d+)?/gi, '').trim())}</textarea>
                 </label>
                 <div class="wc-row">
-                    <button type="button" class="wc-btn wc-btn-primary" id="wc-item-save-btn">保存修改</button>
-                    ${isFactLike ? '<button type="button" class="wc-btn" id="wc-item-nonfact-btn">移入非事实区</button>' : ''}
-                    ${otherChars.length > 0 && fm.category === 'character' ? '<button type="button" class="wc-btn" id="wc-item-transfer-btn">转交其他角色</button>' : ''}
-                    <button type="button" class="wc-btn wc-btn-danger" id="wc-item-del-btn">删除条目</button>
+                    <button type="button" class="wc-btn wc-btn-primary" id="wc-item-save-btn">Lưu sửa đổi</button>
+                    ${isFactLike ? '<button type="button" class="wc-btn" id="wc-item-nonfact-btn">Chuyển vào vùng phi sự thật</button>' : ''}
+                    ${otherChars.length > 0 && fm.category === 'character' ? '<button type="button" class="wc-btn" id="wc-item-transfer-btn">Chuyển cho nhân vật khác</button>' : ''}
+                    <button type="button" class="wc-btn wc-btn-danger" id="wc-item-del-btn">Xóa mục</button>
                 </div>
             </div>
         `;
@@ -255,26 +255,26 @@ export function createWikiEditorTab(app) {
             bullets[idx] = preservedCite && !/cite:/i.test(edited) ? `${edited}${preservedCite}` : edited;
             sec.content = formatSectionBullets(bullets);
             const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-            await saveManualEdit(nextFiles, `修改条目：${fm.title}##${sec.heading}`);
+            await saveManualEdit(nextFiles, `Sửa mục: ${fm.title}##${sec.heading}`);
             itemDialog.close();
-            showToast('条目已更新', 'ok');
+            showToast('Đã cập nhật mục', 'ok');
             onDone();
         });
 
         const nfBtn = itemDialog.querySelector('#wc-item-nonfact-btn');
         if (nfBtn) {
             nfBtn.addEventListener('click', async () => {
-                const label = window.prompt('标注非事实类型（dream / rumor / lie / imagination）：', 'dream') || 'dream';
+                const label = window.prompt('Đánh dấu loại phi sự thật (dream / rumor / lie / imagination):', 'dream') || 'dream';
                 const [moved] = bullets.splice(idx, 1);
                 sec.content = formatSectionBullets(bullets);
-                const nfSec = ensureSection(parsed, '非事实记录');
+                const nfSec = ensureSection(parsed, 'Ghi chép phi sự thật');
                 const nfItems = parseSectionBullets(nfSec.content);
                 nfItems.push(`[${label.trim()}] ${moved}`);
                 nfSec.content = formatSectionBullets(nfItems);
                 const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-                await saveManualEdit(nextFiles, `移入非事实区：${fm.title}`);
+                await saveManualEdit(nextFiles, `Chuyển vào vùng phi sự thật: ${fm.title}`);
                 itemDialog.close();
-                showToast('已移入非事实记录区', 'ok');
+                showToast('Đã chuyển vào vùng ghi chép phi sự thật', 'ok');
                 onDone();
             });
         }
@@ -283,11 +283,11 @@ export function createWikiEditorTab(app) {
         if (trBtn) {
             trBtn.addEventListener('click', async () => {
                 const names = otherChars.map((c) => c.name).join(' / ');
-                const targetName = window.prompt(`转交给哪位角色？（可选：${names}）`, otherChars[0]?.name || '');
+                const targetName = window.prompt(`Chuyển cho nhân vật nào? (có thể chọn: ${names})`, otherChars[0]?.name || '');
                 if (!targetName) return;
                 const target = otherChars.find((c) => c.name === targetName.trim());
                 if (!target) {
-                    showToast('未找到目标角色词条', 'danger');
+                    showToast('Không tìm thấy mục từ của nhân vật đích', 'danger');
                     return;
                 }
                 const [moved] = bullets.splice(idx, 1);
@@ -302,9 +302,9 @@ export function createWikiEditorTab(app) {
                     [selectedRelPath]: serializePageMarkdown(parsed),
                     [target.relPath]: serializePageMarkdown(targetPage)
                 };
-                await saveManualEdit(nextFiles, `条目转交：${fm.title} -> ${target.name}`);
+                await saveManualEdit(nextFiles, `Chuyển mục: ${fm.title} -> ${target.name}`);
                 itemDialog.close();
-                showToast(`已转交给 ${target.name}`, 'ok');
+                showToast(`Đã chuyển cho ${target.name}`, 'ok');
                 onDone();
             });
         }
@@ -313,9 +313,9 @@ export function createWikiEditorTab(app) {
             bullets.splice(idx, 1);
             sec.content = formatSectionBullets(bullets);
             const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-            await saveManualEdit(nextFiles, `删除条目：${fm.title}##${sec.heading}`);
+            await saveManualEdit(nextFiles, `Xóa mục: ${fm.title}##${sec.heading}`);
             itemDialog.close();
-            showToast('已删除条目');
+            showToast('Đã xóa mục');
             onDone();
         });
 
@@ -342,7 +342,7 @@ export function createWikiEditorTab(app) {
         const files = head ? await app.vcs.readTreeFiles(head.tree) : {};
         const main = app.vaultManager.mainVault;
 
-        // 若通过外部跳转（如体检直跳或双链跳转）指定了 pageId
+        // Nếu chỉ định pageId qua nhảy từ bên ngoài (như nhảy thẳng từ khám hoặc nhảy liên kết đôi)
         if (payload?.pageId) {
             const pageInfo = main?.getPage(payload.pageId);
             if (pageInfo?.found && files[pageInfo.rel_path]) {
@@ -350,7 +350,7 @@ export function createWikiEditorTab(app) {
             }
         }
 
-        // 组装列表条目（支持搜索与分类过滤）
+        // Lắp ráp các mục danh sách (hỗ trợ tìm kiếm và lọc phân loại)
         let listItems = [];
         if (activeCategory === 'raw') {
             listItems = Object.keys(files)
@@ -361,7 +361,7 @@ export function createWikiEditorTab(app) {
                     pageId: relPath,
                     title: relPath.replace(/^raw\//, ''),
                     category: 'raw',
-                    summary: `${files[relPath].length} 字符`,
+                    summary: `${files[relPath].length} ký tự`,
                     scoreLabel: ''
                 }));
             if (searchQuery.trim()) {
@@ -378,7 +378,7 @@ export function createWikiEditorTab(app) {
                     title: h.title,
                     category: h.category,
                     summary: h.summary,
-                    scoreLabel: `BM25 ${h.bm25_score.toFixed(1)} · 图 ${h.graph_boost.toFixed(3)}`
+                    scoreLabel: `BM25 ${h.bm25_score.toFixed(1)} · đồ thị ${h.graph_boost.toFixed(3)}`
                 }));
         } else {
             const pages = main ? main.listPages() : [];
@@ -400,7 +400,7 @@ export function createWikiEditorTab(app) {
                     title: p.title,
                     category: p.category,
                     summary: p.summary,
-                    scoreLabel: `入链 ${p.in_degree}`
+                    scoreLabel: `Liên kết đến ${p.in_degree}`
                 }));
         }
 
@@ -410,18 +410,18 @@ export function createWikiEditorTab(app) {
 
         container.innerHTML = '';
 
-        // 顶部分类筛选 + 实时搜索 + 新建词条
+        // Lọc phân loại ở đầu + tìm kiếm thời gian thực + tạo mục từ mới
         const topBar = document.createElement('div');
         topBar.className = 'wc-section';
         topBar.innerHTML = `
             <div class="wc-row">
-                <input class="wc-input wc-grow" type="search" id="wc-wiki-search" placeholder="混合检索词条 / 别名 / 剧情关键词（直连 wikicore.wasm）" value="${esc(searchQuery)}" />
-                <button type="button" class="wc-btn wc-btn-primary" id="wc-new-page-btn">新建词条</button>
-                <button type="button" class="wc-btn" id="wc-batch-mode-btn" aria-pressed="${batchMode}">${batchMode ? '退出批量' : '批量管理'}</button>
-                <button type="button" class="wc-btn" id="wc-synth-profiles-btn">刷新画像</button>
-                <button type="button" class="wc-btn wc-btn-danger" id="wc-wipe-btn">全量清理</button>
+                <input class="wc-input wc-grow" type="search" id="wc-wiki-search" placeholder="Truy xuất lai mục từ / biệt danh / từ khóa cốt truyện (nối thẳng wikicore.wasm)" value="${esc(searchQuery)}" />
+                <button type="button" class="wc-btn wc-btn-primary" id="wc-new-page-btn">Tạo mục từ mới</button>
+                <button type="button" class="wc-btn" id="wc-batch-mode-btn" aria-pressed="${batchMode}">${batchMode ? 'Thoát hàng loạt' : 'Quản lý hàng loạt'}</button>
+                <button type="button" class="wc-btn" id="wc-synth-profiles-btn">Làm mới chân dung</button>
+                <button type="button" class="wc-btn wc-btn-danger" id="wc-wipe-btn">Dọn sạch toàn bộ</button>
             </div>
-            <div class="wc-chip-bar" role="group" aria-label="词条分类筛选">
+            <div class="wc-chip-bar" role="group" aria-label="Lọc phân loại mục từ">
                 ${CATEGORIES.map((c) => `<button type="button" class="wc-chip" data-cat="${c.id}" aria-pressed="${activeCategory === c.id}">${c.label}</button>`).join('')}
             </div>
         `;
@@ -442,34 +442,34 @@ export function createWikiEditorTab(app) {
             });
         });
         topBar.querySelector('#wc-new-page-btn').addEventListener('click', async () => {
-            const name = window.prompt('输入新词条唯一正名（如：苏晚晴、青云峰）：');
+            const name = window.prompt('Nhập tên chính duy nhất cho mục từ mới (vd. Tô Vãn Tình, Thanh Vân Phong):');
             if (!name || !name.trim()) return;
-            const cat = window.prompt('分类（character / location / faction / item / lore）：', 'character') || 'lore';
+            const cat = window.prompt('Phân loại (character / location / faction / item / lore):', 'character') || 'lore';
             const cleanCat = ['character', 'location', 'faction', 'item', 'lore'].includes(cat.trim()) ? cat.trim() : 'lore';
             const dirMap = { character: 'characters', location: 'locations', faction: 'factions', item: 'items', lore: 'lore' };
             const rel = `wiki/${dirMap[cleanCat]}/${name.trim().replace(/[\\/:*?"<>|]/g, '-')}.md`;
             const md = cleanCat === 'character'
-                ? createCharacterTemplate({ title: name.trim(), summary: '手动创建角色档案' })
-                : createGenericEntityTemplate({ title: name.trim(), category: cleanCat, summary: '手动创建词条' });
+                ? createCharacterTemplate({ title: name.trim(), summary: 'Tạo hồ sơ nhân vật thủ công' })
+                : createGenericEntityTemplate({ title: name.trim(), category: cleanCat, summary: 'Tạo mục từ thủ công' });
             const nextFiles = { ...files, [rel]: md };
-            await saveManualEdit(nextFiles, `新建词条：${name.trim()}`);
+            await saveManualEdit(nextFiles, `Tạo mục từ mới: ${name.trim()}`);
             selectedRelPath = rel;
-            showToast(`已创建词条：${name.trim()}`);
+            showToast(`Đã tạo mục từ: ${name.trim()}`);
             renderWikiEditor(container);
         });
         topBar.querySelector('#wc-synth-profiles-btn').addEventListener('click', async () => {
             try {
                 const st = await app.jobQueue.getProfileSynthesisStatus();
                 const targets = (st.staleCount > 0 ? st.candidates.filter((c) => c.isStale) : st.candidates).slice(0, 15);
-                if (!targets.length) { showToast('当前没有需要刷新的人物画像'); return; }
-                const names = targets.map((c) => c.title).join('、');
-                if (!window.confirm(`将综合刷新以下 ${targets.length} 名人物的「核心设定 / 当前状态 / 人际关系 / 未兑现约定」：\n${names}\n\n原始事实一条不删，结果可去时光机一键回滚。继续吗？`)) return;
-                showToast(`正在综合刷新 ${targets.length} 名人物画像…`);
+                if (!targets.length) { showToast('Hiện không có chân dung nhân vật nào cần làm mới'); return; }
+                const names = targets.map((c) => c.title).join(', ');
+                if (!window.confirm(`Sẽ làm mới tổng hợp "Thiết lập cốt lõi / Trạng thái hiện tại / Quan hệ nhân vật / Ước hẹn chưa thực hiện" của ${targets.length} nhân vật sau:\n${names}\n\nKhông xóa một sự thật gốc nào, kết quả có thể quay lui một chạm trong Cỗ máy thời gian. Tiếp tục chứ?`)) return;
+                showToast(`Đang làm mới tổng hợp chân dung ${targets.length} nhân vật…`);
                 const { report } = await app.jobQueue.runProfileSynthesisPass({ relPaths: targets.map((c) => c.relPath) });
-                showToast(report.length ? `已刷新 ${report.length} 名人物画像` : '未做变更');
+                showToast(report.length ? `Đã làm mới chân dung ${report.length} nhân vật` : 'Không có thay đổi');
                 renderWikiEditor(container);
             } catch (err) {
-                showToast(`刷新人物画像失败：${err?.message || err}`);
+                showToast(`Làm mới chân dung nhân vật thất bại: ${err?.message || err}`);
             }
         });
         topBar.querySelector('#wc-batch-mode-btn').addEventListener('click', () => {
@@ -479,9 +479,9 @@ export function createWikiEditorTab(app) {
         });
         topBar.querySelector('#wc-wipe-btn').addEventListener('click', async () => {
             const totalFiles = Object.keys(files).length;
-            if (!totalFiles) { showToast('当前 Wiki 已经是空的'); return; }
-            if (!window.confirm(`全量清理将删除当前 Wiki 的全部 ${totalFiles} 个文件（词条页 + 原始楼层存档），并把编译进度归零、清空待审与批次记录。\n\n聊天记录本身不会动；清理本身是一笔提交，删错了可以去「时光机」回滚恢复。\n\n确定要清空并从第 1 楼重新编译吗？`)) return;
-            if (!window.confirm('再确认一次：真的要全量清理吗？')) return;
+            if (!totalFiles) { showToast('Wiki hiện tại đã trống'); return; }
+            if (!window.confirm(`Dọn sạch toàn bộ sẽ xóa tất cả ${totalFiles} file của Wiki hiện tại (trang mục từ + bản lưu tầng gốc), đưa tiến độ biên soạn về 0, xóa hàng chờ duyệt và bản ghi lô.\n\nBản thân lịch sử hội thoại không bị động tới; thao tác dọn là một commit, lỡ xóa nhầm có thể vào "Cỗ máy thời gian" quay lui khôi phục.\n\nXác nhận dọn sạch và biên soạn lại từ tầng 1?`)) return;
+            if (!window.confirm('Xác nhận lần nữa: thật sự muốn dọn sạch toàn bộ?')) return;
             const headNow = await app.vcs.getHeadCommit();
             const commit = await app.vcs.createCommit({
                 vaultId: headNow?.vaultId || `vault_${Date.now().toString(36)}`,
@@ -490,7 +490,7 @@ export function createWikiEditorTab(app) {
                 floorRange: [0, 0],
                 compiledThrough: 0,
                 source: 'manual-edit',
-                summary: '全量清理 Wiki（重建前清零）'
+                summary: 'Dọn sạch toàn bộ Wiki (về 0 trước khi dựng lại)'
             });
             await app.persistMetadataPointer(app.vcs.buildMetadataPointer(commit));
             await app.jobQueue.clearAllHistory();
@@ -498,22 +498,22 @@ export function createWikiEditorTab(app) {
             batchMode = false;
             selectedRelPath = '';
             await app.syncStatus();
-            showToast('Wiki 已全量清理，编译进度已归零，可以从第 1 楼重新编译');
+            showToast('Đã dọn sạch toàn bộ Wiki, tiến độ biên soạn đã về 0, có thể biên soạn lại từ tầng 1');
             renderWikiEditor(container);
         });
         container.appendChild(topBar);
 
-        // 批量管理工具条（仅批量模式显示）
+        // Thanh công cụ quản lý hàng loạt (chỉ hiện ở chế độ hàng loạt)
         if (batchMode) {
             const batchBar = document.createElement('div');
             batchBar.className = 'wc-section';
             batchBar.innerHTML = `
                 <div class="wc-row">
-                    <span class="wc-grow" style="font-weight:600;">已选 ${checkedPaths.size} 条（点列表条目即可勾选/取消）</span>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-batch-all">全选当前列表</button>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-batch-invert">反选</button>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-batch-none">清空选择</button>
-                    <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" id="wc-batch-del" ${checkedPaths.size ? '' : 'disabled'}>删除所选 (${checkedPaths.size})</button>
+                    <span class="wc-grow" style="font-weight:600;">Đã chọn ${checkedPaths.size} mục (bấm mục trong danh sách để chọn/bỏ chọn)</span>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-batch-all">Chọn tất cả danh sách hiện tại</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-batch-invert">Đảo chọn</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-batch-none">Bỏ chọn hết</button>
+                    <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" id="wc-batch-del" ${checkedPaths.size ? '' : 'disabled'}>Xóa các mục đã chọn (${checkedPaths.size})</button>
                 </div>
             `;
             batchBar.querySelector('#wc-batch-all').addEventListener('click', () => {
@@ -531,40 +531,40 @@ export function createWikiEditorTab(app) {
             batchBar.querySelector('#wc-batch-del').addEventListener('click', async () => {
                 const targets = [...checkedPaths].filter((rp) => rp in files);
                 if (!targets.length) return;
-                if (!window.confirm(`确定删除所选 ${targets.length} 条吗？（一次提交完成，可在时光机回滚恢复）`)) return;
+                if (!window.confirm(`Xác nhận xóa ${targets.length} mục đã chọn? (hoàn tất trong một commit, có thể quay lui khôi phục trong Cỗ máy thời gian)`)) return;
                 const nextFiles = { ...files };
                 targets.forEach((rp) => { delete nextFiles[rp]; });
-                await saveManualEdit(nextFiles, `批量删除 ${targets.length} 条：${targets.slice(0, 3).join('、')}${targets.length > 3 ? ' 等' : ''}`);
+                await saveManualEdit(nextFiles, `Xóa hàng loạt ${targets.length} mục: ${targets.slice(0, 3).join(', ')}${targets.length > 3 ? ' v.v.' : ''}`);
                 if (targets.includes(selectedRelPath)) selectedRelPath = '';
                 checkedPaths.clear();
-                showToast(`已批量删除 ${targets.length} 条`);
+                showToast(`Đã xóa hàng loạt ${targets.length} mục`);
                 renderWikiEditor(container);
             });
             container.appendChild(batchBar);
         }
 
-        // 主双栏区域
+        // Vùng hai cột chính
         const layout = document.createElement('div');
         layout.className = 'wc-wiki-layout';
 
-        // 左栏：1px 细线词条列表
+        // Cột trái: danh sách mục từ kẻ vạch mảnh 1px
         const sidebar = document.createElement('aside');
         sidebar.className = 'wc-wiki-sidebar';
         sidebar.innerHTML = `
             <div class="wc-section-head">
-                <span class="wc-section-title">词条目录 (${listItems.length})</span>
+                <span class="wc-section-title">Danh mục mục từ (${listItems.length})</span>
             </div>
             <div class="wc-list" style="max-height:520px;overflow-y:auto;">
                 ${listItems.map((item) => `
                     <div class="wc-list-row wc-list-row-clickable ${item.relPath === selectedRelPath ? 'wc-list-row-active' : ''}" data-select-path="${esc(item.relPath)}">
-                        ${batchMode ? `<input type="checkbox" data-batch-check="${esc(item.relPath)}" ${checkedPaths.has(item.relPath) ? 'checked' : ''} style="width:18px;height:18px;flex:none;" aria-label="选择 ${esc(item.title)}" />` : ''}
+                        ${batchMode ? `<input type="checkbox" data-batch-check="${esc(item.relPath)}" ${checkedPaths.has(item.relPath) ? 'checked' : ''} style="width:18px;height:18px;flex:none;" aria-label="Chọn ${esc(item.title)}" />` : ''}
                         <div class="wc-grow">
                             <div style="font-weight:600;font-size:14px;">${esc(item.title)}</div>
                             <div class="wc-muted" style="font-size:12px;">${esc(item.summary || item.relPath)}</div>
                         </div>
                         <span class="wc-tag">${esc(item.scoreLabel || item.category)}</span>
                     </div>
-                `).join('') || '<div class="wc-muted" style="padding:12px 4px;">没有匹配的词条</div>'}
+                `).join('') || '<div class="wc-muted" style="padding:12px 4px;">Không có mục từ phù hợp</div>'}
             </div>
         `;
         sidebar.querySelectorAll('[data-select-path]').forEach((row) => {
@@ -581,12 +581,12 @@ export function createWikiEditorTab(app) {
         });
         layout.appendChild(sidebar);
 
-        // 右栏：双模无损编辑器
+        // Cột phải: trình biên tập hai chế độ không mất mát
         const pane = document.createElement('section');
         pane.className = 'wc-wiki-editor-pane';
 
         if (!selectedRelPath || !(selectedRelPath in files)) {
-            pane.innerHTML = '<div class="wc-muted">请从左侧选择一个词条，或点击右上角“新建词条”。</div>';
+            pane.innerHTML = '<div class="wc-muted">Hãy chọn một mục từ ở bên trái, hoặc bấm "Tạo mục từ mới" ở góc trên phải.</div>';
             layout.appendChild(pane);
             container.appendChild(layout);
             return;
@@ -599,7 +599,7 @@ export function createWikiEditorTab(app) {
         const isCharPage = Boolean(parsed && parsed.frontmatter.category === 'character' && !selectedRelPath.endsWith('-archive.md'));
         const pageMeta = !isRawFile && main ? main.getPage(normalizePageId(selectedRelPath)) : null;
 
-        // 顶部操作栏
+        // Thanh thao tác ở đầu
         const toolbar = document.createElement('div');
         toolbar.className = 'wc-section-head';
         toolbar.innerHTML = `
@@ -609,17 +609,17 @@ export function createWikiEditorTab(app) {
             </div>
             <div class="wc-row">
                 ${!isRawFile ? `
-                    <div class="wc-segmented" role="group" aria-label="编辑模式">
-                        <button type="button" class="wc-seg-btn" data-edmode="card" aria-pressed="${editorMode === 'card'}">卡片表单</button>
-                        <button type="button" class="wc-seg-btn" data-edmode="source" aria-pressed="${editorMode === 'source'}">源码</button>
-                        <button type="button" class="wc-seg-btn" data-edmode="preview" aria-pressed="${editorMode === 'preview'}">预览</button>
+                    <div class="wc-segmented" role="group" aria-label="Chế độ biên tập">
+                        <button type="button" class="wc-seg-btn" data-edmode="card" aria-pressed="${editorMode === 'card'}">Form thẻ</button>
+                        <button type="button" class="wc-seg-btn" data-edmode="source" aria-pressed="${editorMode === 'source'}">Mã nguồn</button>
+                        <button type="button" class="wc-seg-btn" data-edmode="preview" aria-pressed="${editorMode === 'preview'}">Xem trước</button>
                     </div>
-                    ${isCharPage ? `<button type="button" class="wc-btn wc-btn-sm" id="wc-synth-one-btn" ${pageLocked ? 'disabled' : ''}>刷新此人画像</button>` : ''}
+                    ${isCharPage ? `<button type="button" class="wc-btn wc-btn-sm" id="wc-synth-one-btn" ${pageLocked ? 'disabled' : ''}>Làm mới chân dung người này</button>` : ''}
                     <button type="button" class="wc-btn wc-btn-sm ${pageLocked ? 'wc-btn-primary' : ''}" id="wc-page-lock-btn" aria-pressed="${pageLocked}">
                         ${pageLocked ? LOCK_SVG : UNLOCK_SVG}
-                        <span>${pageLocked ? '整页已锁' : '锁定整页'}</span>
+                        <span>${pageLocked ? 'Cả trang đã khóa' : 'Khóa cả trang'}</span>
                     </button>
-                ` : '<span class="wc-tag">只读原始溯源</span> <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" id="wc-delete-raw-btn">删除此存档</button>'}
+                ` : '<span class="wc-tag">Truy vết gốc chỉ đọc</span> <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" id="wc-delete-raw-btn">Xóa bản lưu này</button>'}
             </div>
         `;
 
@@ -634,40 +634,40 @@ export function createWikiEditorTab(app) {
             if (synthOneBtn) {
                 synthOneBtn.addEventListener('click', async () => {
                     const who = parsed?.frontmatter?.title || selectedRelPath;
-                    if (!window.confirm(`根据全量已知事实（含归档）与双向关系，重新综合刷新「${who}」的「核心设定 / 当前状态 / 人际关系 / 未兑现约定」？\n\n原始事实一条不删，可随时在时光机回滚。`)) return;
+                    if (!window.confirm(`Dựa trên toàn bộ sự thật đã biết (gồm lưu trữ) và quan hệ hai chiều, làm mới tổng hợp lại "Thiết lập cốt lõi / Trạng thái hiện tại / Quan hệ nhân vật / Ước hẹn chưa thực hiện" của "${who}"?\n\nKhông xóa một sự thật gốc nào, có thể quay lui bất cứ lúc nào trong Cỗ máy thời gian.`)) return;
                     synthOneBtn.disabled = true;
-                    synthOneBtn.textContent = '刷新中…';
+                    synthOneBtn.textContent = 'Đang làm mới…';
                     try {
                         const { report } = await app.jobQueue.runProfileSynthesisPass({ relPaths: [selectedRelPath] });
-                        showToast(report.length ? `已刷新「${who}」画像` : `「${who}」未变更`);
+                        showToast(report.length ? `Đã làm mới chân dung "${who}"` : `"${who}" không thay đổi`);
                         renderWikiEditor(container);
                     } catch (err) {
-                        showToast(`刷新失败：${err?.message || err}`);
+                        showToast(`Làm mới thất bại: ${err?.message || err}`);
                         synthOneBtn.disabled = false;
-                        synthOneBtn.textContent = '刷新此人画像';
+                        synthOneBtn.textContent = 'Làm mới chân dung người này';
                     }
                 });
             }
             toolbar.querySelector('#wc-page-lock-btn').addEventListener('click', async () => {
                 setPageLocked(parsed, !pageLocked);
                 const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-                await saveManualEdit(nextFiles, `${!pageLocked ? '锁定' : '解锁'}整页：${parsed.frontmatter.title}`);
-                showToast(!pageLocked ? '已锁定整页（AI 将跳过任何改写）' : '已解除整页锁定');
+                await saveManualEdit(nextFiles, `${!pageLocked ? 'Khóa' : 'Mở khóa'} cả trang: ${parsed.frontmatter.title}`);
+                showToast(!pageLocked ? 'Đã khóa cả trang (AI sẽ bỏ qua mọi việc viết lại)' : 'Đã gỡ khóa cả trang');
                 renderWikiEditor(container);
             });
         }
         pane.appendChild(toolbar);
 
-        // 原始文件直接展示只读全文
+        // File gốc hiển thị thẳng toàn văn chỉ đọc
         const delRawBtn = toolbar.querySelector('#wc-delete-raw-btn');
         if (delRawBtn) {
             delRawBtn.addEventListener('click', async () => {
-                if (!window.confirm(`确认删除原始存档「${selectedRelPath}」？\n重复切分产生的多余切片可在此清理；已抽取入库的事实不会因此消失。删除是一笔提交，可在时光机回滚。`)) return;
+                if (!window.confirm(`Xác nhận xóa bản lưu gốc "${selectedRelPath}"?\nCác lát cắt thừa do cắt trùng lặp có thể dọn ở đây; sự thật đã trích xuất nhập kho sẽ không mất theo. Việc xóa là một commit, có thể quay lui trong Cỗ máy thời gian.`)) return;
                 const nextFiles = { ...files };
                 delete nextFiles[selectedRelPath];
-                await saveManualEdit(nextFiles, `删除原始存档：${selectedRelPath}`);
+                await saveManualEdit(nextFiles, `Xóa bản lưu gốc: ${selectedRelPath}`);
                 selectedRelPath = '';
-                showToast('已删除原始存档');
+                showToast('Đã xóa bản lưu gốc');
                 renderWikiEditor(container);
             });
         }
@@ -683,7 +683,7 @@ export function createWikiEditorTab(app) {
             return;
         }
 
-        // 模式 A：卡片表单模式（手机默认）
+        // Chế độ A: form thẻ (mặc định trên điện thoại)
         if (editorMode === 'card') {
             const fm = parsed.frontmatter;
             const isCharPage = fm.category === 'character';
@@ -691,52 +691,52 @@ export function createWikiEditorTab(app) {
             metaGrid.className = isCharPage ? 'wc-grid-3' : 'wc-grid-2';
             metaGrid.innerHTML = `
                 <label class="wc-field">
-                    <span class="wc-label">摘要</span>
+                    <span class="wc-label">Tóm tắt</span>
                     <input class="wc-input" id="wc-card-summary" value="${esc(fm.summary || '')}" />
                 </label>
                 <label class="wc-field">
-                    <span class="wc-label">角色状态</span>
+                    <span class="wc-label">Trạng thái nhân vật</span>
                     <select class="wc-select" id="wc-card-status">
-                        <option value="" ${!fm.status ? 'selected' : ''}>无（非角色）</option>
-                        <option value="alive" ${fm.status === 'alive' ? 'selected' : ''}>alive（存活）</option>
-                        <option value="dead" ${fm.status === 'dead' ? 'selected' : ''}>dead（已死亡）</option>
-                        <option value="missing" ${fm.status === 'missing' ? 'selected' : ''}>missing（失踪）</option>
-                        <option value="sealed" ${fm.status === 'sealed' ? 'selected' : ''}>sealed（封印）</option>
+                        <option value="" ${!fm.status ? 'selected' : ''}>Không (không phải nhân vật)</option>
+                        <option value="alive" ${fm.status === 'alive' ? 'selected' : ''}>alive (còn sống)</option>
+                        <option value="dead" ${fm.status === 'dead' ? 'selected' : ''}>dead (đã chết)</option>
+                        <option value="missing" ${fm.status === 'missing' ? 'selected' : ''}>missing (mất tích)</option>
+                        <option value="sealed" ${fm.status === 'sealed' ? 'selected' : ''}>sealed (bị phong ấn)</option>
                     </select>
                 </label>
                 ${isCharPage ? `
                     <label class="wc-field">
-                        <span class="wc-label">人物重要度（决定注入预算）</span>
+                        <span class="wc-label">Độ quan trọng nhân vật (quyết định ngân sách tiêm)</span>
                         <select class="wc-select" id="wc-card-tier">
-                            <option value="core" ${fm.tier === 'core' ? 'selected' : ''}>核心人物（高预算）</option>
-                            <option value="major" ${!fm.tier || fm.tier === 'major' ? 'selected' : ''}>主要角色（中预算）</option>
-                            <option value="minor" ${fm.tier === 'minor' ? 'selected' : ''}>次要配角（低预算）</option>
+                            <option value="core" ${fm.tier === 'core' ? 'selected' : ''}>Nhân vật cốt lõi (ngân sách cao)</option>
+                            <option value="major" ${!fm.tier || fm.tier === 'major' ? 'selected' : ''}>Nhân vật chủ yếu (ngân sách vừa)</option>
+                            <option value="minor" ${fm.tier === 'minor' ? 'selected' : ''}>Vai phụ (ngân sách thấp)</option>
                         </select>
                     </label>
                 ` : ''}
             `;
             pane.appendChild(metaGrid);
 
-            // 别名标签增删
+            // Thêm bớt thẻ biệt danh
             const aliasBlock = document.createElement('div');
             aliasBlock.className = 'wc-field';
             aliasBlock.innerHTML = `
-                <span class="wc-label">别名列表（BM25 高权检索）</span>
+                <span class="wc-label">Danh sách biệt danh (truy xuất BM25 trọng số cao)</span>
                 <div class="wc-row">
                     <div class="wc-chip-bar wc-grow" id="wc-alias-chips">
                         ${(fm.aliases || []).map((a, idx) => `
-                            <span class="wc-tag">${esc(a)} <button type="button" class="wc-btn-ghost" style="border:none;cursor:pointer;padding:0 3px;color:inherit;" data-del-alias="${idx}" aria-label="删除别名 ${esc(a)}">×</button></span>
-                        `).join('') || '<span class="wc-muted">无别名</span>'}
+                            <span class="wc-tag">${esc(a)} <button type="button" class="wc-btn-ghost" style="border:none;cursor:pointer;padding:0 3px;color:inherit;" data-del-alias="${idx}" aria-label="Xóa biệt danh ${esc(a)}">×</button></span>
+                        `).join('') || '<span class="wc-muted">Không có biệt danh</span>'}
                     </div>
-                    <input class="wc-input" id="wc-new-alias" placeholder="新增别名" style="max-width:160px;" />
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-add-alias-btn">添加</button>
+                    <input class="wc-input" id="wc-new-alias" placeholder="Thêm biệt danh" style="max-width:160px;" />
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-add-alias-btn">Thêm</button>
                 </div>
             `;
             aliasBlock.querySelectorAll('[data-del-alias]').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     fm.aliases.splice(Number(btn.dataset.delAlias), 1);
                     const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-                    saveManualEdit(nextFiles, `删除别名：${fm.title}`).then(() => renderWikiEditor(container));
+                    saveManualEdit(nextFiles, `Xóa biệt danh: ${fm.title}`).then(() => renderWikiEditor(container));
                 });
             });
             aliasBlock.querySelector('#wc-add-alias-btn').addEventListener('click', async () => {
@@ -744,17 +744,17 @@ export function createWikiEditorTab(app) {
                 if (!val) return;
                 if (!fm.aliases.includes(val)) fm.aliases.push(val);
                 const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-                await saveManualEdit(nextFiles, `添加别名 ${val} -> ${fm.title}`);
+                await saveManualEdit(nextFiles, `Thêm biệt danh ${val} -> ${fm.title}`);
                 renderWikiEditor(container);
             });
             pane.appendChild(aliasBlock);
 
-            // 保证人物页具备标准小节列表便于逐条编辑
+            // Bảo đảm trang nhân vật có danh sách mục chuẩn để sửa từng dòng
             if (fm.category === 'character') {
                 for (const h of CHARACTER_STANDARD_SECTIONS) ensureSection(parsed, h);
             }
 
-            // 其他可转交角色清单（排除旧版 -archive.md）
+            // Danh sách nhân vật khác có thể chuyển tới (loại trừ -archive.md bản cũ)
             const otherChars = Object.keys(files)
                 .filter((p) => p.startsWith('wiki/characters/') && !p.endsWith('-archive.md') && p !== selectedRelPath)
                 .map((p) => ({ relPath: p, name: parsePageMarkdown(files[p]).frontmatter.title || normalizePageId(p) }));
@@ -766,7 +766,7 @@ export function createWikiEditorTab(app) {
                 const secDiv = document.createElement('div');
                 secDiv.className = 'wc-section-block';
                 const bullets = parseSectionBullets(sec.content);
-                const isFactLike = sec.heading === '已知事实' || sec.heading === '认知边界' || sec.heading === '秘密';
+                const isFactLike = sec.heading === 'Sự thật đã biết' || sec.heading === 'Ranh giới nhận thức' || sec.heading === 'Bí mật';
                 const secKey = `${selectedRelPath}::${sec.heading}`;
                 const isLong = bullets.length > FOLD_THRESHOLD;
                 const isExpanded = expandedSections.has(secKey);
@@ -779,15 +779,15 @@ export function createWikiEditorTab(app) {
                         <div class="wc-row">
                             <button type="button" class="wc-btn wc-btn-sm ${sec.locked ? 'wc-btn-primary' : ''}" data-sec-lock="${esc(sec.heading)}" aria-pressed="${sec.locked}">
                                 ${sec.locked ? LOCK_SVG : UNLOCK_SVG}
-                                <span>${sec.locked ? '已锁定' : '锁定小节'}</span>
+                                <span>${sec.locked ? 'Đã khóa' : 'Khóa mục'}</span>
                             </button>
-                            <button type="button" class="wc-btn wc-btn-sm" data-sec-add="${esc(sec.heading)}">添加条目</button>
+                            <button type="button" class="wc-btn wc-btn-sm" data-sec-add="${esc(sec.heading)}">Thêm dòng</button>
                         </div>
                     </div>
                     ${isLong ? `
                         <div class="wc-row" style="margin:4px 0 6px;">
                             <button type="button" class="wc-btn wc-btn-sm wc-btn-ghost" data-toggle-fold>
-                                ${isExpanded ? `收起更早的 ${bullets.length - VISIBLE_RECENT} 条（仅看最近 ${VISIBLE_RECENT} 条）` : `展开更早的 ${hiddenCount} 条历史记录`}
+                                ${isExpanded ? `Thu gọn ${bullets.length - VISIBLE_RECENT} dòng cũ hơn (chỉ xem ${VISIBLE_RECENT} dòng gần nhất)` : `Mở ${hiddenCount} dòng lịch sử cũ hơn`}
                             </button>
                         </div>
                     ` : ''}
@@ -805,10 +805,10 @@ export function createWikiEditorTab(app) {
                                             </div>
                                         ` : ''}
                                     </div>
-                                    <span class="wc-fact-chevron">详情 ›</span>
+                                    <span class="wc-fact-chevron">Chi tiết ›</span>
                                 </div>
                             `;
-                        }).join('') || '<div class="wc-muted" style="padding:6px 0;">空</div>'}
+                        }).join('') || '<div class="wc-muted" style="padding:6px 0;">Trống</div>'}
                     </div>
                 `;
 
@@ -821,18 +821,18 @@ export function createWikiEditorTab(app) {
                 secDiv.querySelector('[data-sec-lock]').addEventListener('click', async () => {
                     setSectionLocked(parsed, sec.heading, !sec.locked);
                     const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-                    await saveManualEdit(nextFiles, `${sec.locked ? '锁定' : '解锁'}小节：${fm.title}##${sec.heading}`);
-                    showToast(sec.locked ? `已锁定小节「${sec.heading}」` : `已解锁小节「${sec.heading}」`);
+                    await saveManualEdit(nextFiles, `${sec.locked ? 'Khóa' : 'Mở khóa'} mục: ${fm.title}##${sec.heading}`);
+                    showToast(sec.locked ? `Đã khóa mục "${sec.heading}"` : `Đã mở khóa mục "${sec.heading}"`);
                     renderWikiEditor(container);
                 });
 
                 secDiv.querySelector('[data-sec-add]').addEventListener('click', async () => {
-                    const text = window.prompt(`向【${sec.heading}】添加一条记录：`);
+                    const text = window.prompt(`Thêm một dòng vào [${sec.heading}]:`);
                     if (!text || !text.trim()) return;
                     bullets.push(text.trim());
                     sec.content = formatSectionBullets(bullets);
                     const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-                    await saveManualEdit(nextFiles, `编辑小节：${fm.title}##${sec.heading}`);
+                    await saveManualEdit(nextFiles, `Sửa mục: ${fm.title}##${sec.heading}`);
                     renderWikiEditor(container);
                 });
 
@@ -872,10 +872,10 @@ export function createWikiEditorTab(app) {
             const saveBar = document.createElement('div');
             saveBar.className = 'wc-row';
             saveBar.innerHTML = `
-                <button type="button" class="wc-btn wc-btn-primary" id="wc-card-save-meta">保存摘要与状态</button>
-                <button type="button" class="wc-btn" id="wc-rename-page-btn">重命名并修全库双链</button>
-                <button type="button" class="wc-btn" id="wc-merge-page-btn">合并至其他词条</button>
-                <button type="button" class="wc-btn wc-btn-danger" id="wc-delete-page-btn">删除词条</button>
+                <button type="button" class="wc-btn wc-btn-primary" id="wc-card-save-meta">Lưu tóm tắt và trạng thái</button>
+                <button type="button" class="wc-btn" id="wc-rename-page-btn">Đổi tên và sửa liên kết đôi toàn kho</button>
+                <button type="button" class="wc-btn" id="wc-merge-page-btn">Gộp vào mục từ khác</button>
+                <button type="button" class="wc-btn wc-btn-danger" id="wc-delete-page-btn">Xóa mục từ</button>
             `;
             saveBar.querySelector('#wc-card-save-meta').addEventListener('click', async () => {
                 fm.summary = metaGrid.querySelector('#wc-card-summary').value.trim();
@@ -883,13 +883,13 @@ export function createWikiEditorTab(app) {
                 const tierSel = metaGrid.querySelector('#wc-card-tier');
                 if (tierSel) fm.tier = tierSel.value;
                 const nextFiles = { ...files, [selectedRelPath]: serializePageMarkdown(parsed) };
-                await saveManualEdit(nextFiles, `更新词条元数据：${fm.title}`);
-                showToast('已保存并生成快照', 'ok');
+                await saveManualEdit(nextFiles, `Cập nhật siêu dữ liệu mục từ: ${fm.title}`);
+                showToast('Đã lưu và tạo ảnh chụp', 'ok');
                 renderWikiEditor(container);
             });
             saveBar.querySelector('#wc-rename-page-btn').addEventListener('click', async () => {
                 const oldTitle = fm.title;
-                const newTitle = window.prompt('输入新正名（将自动级联替换全库 [[双链]]）：', oldTitle);
+                const newTitle = window.prompt('Nhập tên chính mới (sẽ tự thay dây chuyền mọi [[liên kết đôi]] toàn kho):', oldTitle);
                 if (!newTitle || !newTitle.trim() || newTitle.trim() === oldTitle) return;
                 const cleanNew = newTitle.trim();
                 const dir = selectedRelPath.slice(0, selectedRelPath.lastIndexOf('/'));
@@ -903,17 +903,17 @@ export function createWikiEditorTab(app) {
                     nextFiles[k] = k.startsWith('wiki/') ? v.replace(linkRe, `[[${cleanNew}$1]]`) : v;
                 }
                 nextFiles[newRel] = serializePageMarkdown(parsed);
-                await saveManualEdit(nextFiles, `重命名词条：${oldTitle} → ${cleanNew}`);
+                await saveManualEdit(nextFiles, `Đổi tên mục từ: ${oldTitle} → ${cleanNew}`);
                 selectedRelPath = newRel;
-                showToast(`已重命名并修复全库双链`);
+                showToast(`Đã đổi tên và sửa liên kết đôi toàn kho`);
                 renderWikiEditor(container);
             });
             saveBar.querySelector('#wc-merge-page-btn').addEventListener('click', async () => {
-                const targetTitle = window.prompt('输入要并入的目标词条正名（当前词条正文与别名将合并至目标页）：');
+                const targetTitle = window.prompt('Nhập tên chính của mục từ đích cần gộp vào (nội dung và biệt danh của mục từ hiện tại sẽ được gộp vào trang đích):');
                 if (!targetTitle || !targetTitle.trim()) return;
                 const targetMeta = main?.getPage(targetTitle.trim());
                 if (!targetMeta?.found || !files[targetMeta.rel_path] || targetMeta.rel_path === selectedRelPath) {
-                    showToast('未找到有效的目标词条');
+                    showToast('Không tìm thấy mục từ đích hợp lệ');
                     return;
                 }
                 const targetPage = parsePageMarkdown(files[targetMeta.rel_path]);
@@ -930,23 +930,23 @@ export function createWikiEditorTab(app) {
                 const nextFiles = { ...files };
                 delete nextFiles[selectedRelPath];
                 nextFiles[targetMeta.rel_path] = serializePageMarkdown(targetPage);
-                await saveManualEdit(nextFiles, `合并词条：${fm.title} → ${targetPage.frontmatter.title}`);
+                await saveManualEdit(nextFiles, `Gộp mục từ: ${fm.title} → ${targetPage.frontmatter.title}`);
                 selectedRelPath = targetMeta.rel_path;
-                showToast(`已合并至 ${targetPage.frontmatter.title}`);
+                showToast(`Đã gộp vào ${targetPage.frontmatter.title}`);
                 renderWikiEditor(container);
             });
             saveBar.querySelector('#wc-delete-page-btn').addEventListener('click', async () => {
-                if (!window.confirm(`确认删除词条「${fm.title}」？（可在时光机回滚恢复）`)) return;
+                if (!window.confirm(`Xác nhận xóa mục từ "${fm.title}"? (có thể quay lui khôi phục trong Cỗ máy thời gian)`)) return;
                 const nextFiles = { ...files };
                 delete nextFiles[selectedRelPath];
-                await saveManualEdit(nextFiles, `删除词条：${fm.title}`);
+                await saveManualEdit(nextFiles, `Xóa mục từ: ${fm.title}`);
                 selectedRelPath = '';
-                showToast('已删除词条');
+                showToast('Đã xóa mục từ');
                 renderWikiEditor(container);
             });
             pane.appendChild(saveBar);
         } else if (editorMode === 'source') {
-            // 模式 B：Markdown 源码编辑
+            // Chế độ B: sửa mã nguồn Markdown
             const ta = document.createElement('textarea');
             ta.className = 'wc-textarea wc-textarea-mono';
             ta.style.minHeight = '360px';
@@ -957,17 +957,17 @@ export function createWikiEditorTab(app) {
             const saveBtn = document.createElement('button');
             saveBtn.type = 'button';
             saveBtn.className = 'wc-btn wc-btn-primary';
-            saveBtn.textContent = '保存源码并生成快照';
+            saveBtn.textContent = 'Lưu mã nguồn và tạo ảnh chụp';
             saveBtn.addEventListener('click', async () => {
                 const nextFiles = { ...files, [selectedRelPath]: ta.value };
-                await saveManualEdit(nextFiles, `源码编辑：${selectedRelPath}`);
-                showToast('源码已保存');
+                await saveManualEdit(nextFiles, `Sửa mã nguồn: ${selectedRelPath}`);
+                showToast('Đã lưu mã nguồn');
                 renderWikiEditor(container);
             });
             actions.appendChild(saveBtn);
             pane.append(ta, actions);
         } else {
-            // 模式 C：预览模式（支持 [[词条]] 页内跳转 + #F0540 原楼层浮窗 + 反向链接）
+            // Chế độ C: xem trước (hỗ trợ nhảy trong trang [[mục từ]] + cửa sổ nổi tầng gốc #F0540 + liên kết ngược)
             const preview = document.createElement('div');
             preview.className = 'wc-preview-box';
             preview.innerHTML = renderPreviewHtml(rawContent);
@@ -979,7 +979,7 @@ export function createWikiEditorTab(app) {
                         selectedRelPath = targetMeta.rel_path;
                         renderWikiEditor(container);
                     } else {
-                        showToast(`词条「${target}」尚未建立`);
+                        showToast(`Mục từ "${target}" chưa được tạo`);
                     }
                 });
             });
@@ -989,15 +989,15 @@ export function createWikiEditorTab(app) {
             pane.appendChild(preview);
         }
 
-        // 底部反向链接区
+        // Vùng liên kết ngược ở cuối
         if (pageMeta?.found) {
             const backlinks = pageMeta.in_links || [];
             const blDiv = document.createElement('div');
             blDiv.className = 'wc-section-block';
             blDiv.innerHTML = `
-                <span class="wc-section-title">反向链接（${backlinks.length}）</span>
+                <span class="wc-section-title">Liên kết ngược (${backlinks.length})</span>
                 <div class="wc-chip-bar">
-                    ${backlinks.map((pid) => `<button type="button" class="wc-wikilink" data-bl="${esc(pid)}">[[${esc(pid)}]]</button>`).join('') || '<span class="wc-muted">暂无页面引用此词条</span>'}
+                    ${backlinks.map((pid) => `<button type="button" class="wc-wikilink" data-bl="${esc(pid)}">[[${esc(pid)}]]</button>`).join('') || '<span class="wc-muted">Chưa có trang nào tham chiếu mục từ này</span>'}
                 </div>
             `;
             blDiv.querySelectorAll('[data-bl]').forEach((btn) => {

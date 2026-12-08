@@ -1,4 +1,4 @@
-// 页签 6：待审队列（红绿 Diff）、全库体检（wiki_lint + rp_lint + 小白X 冲突单）、版本时光机（<50ms 回滚）与 Obsidian .zip / 脱敏配置互通
+// Tab 6: hàng chờ duyệt (Diff đỏ xanh), khám toàn kho (wiki_lint + rp_lint + phiếu xung đột XiaoBaiX), Cỗ máy thời gian phiên bản (quay lui <50ms) và trao đổi Obsidian .zip / cấu hình đã ẩn thông tin nhạy cảm
 
 import { buildLegacyConflictChecklist, detectLegacyXiaoBaiXData } from '../migrate/cold-start.js';
 import { exportObsidianZipWithMeta, importObsidianZip, previewObsidianZipImport } from '../storage/obsidian-zip.js';
@@ -30,7 +30,7 @@ function renderLineDiff(before, after) {
             rows.push(`<div class="wc-diff-line wc-diff-add">+ ${esc(l)}</div>`);
         }
     }
-    return rows.join('') || '<div class="wc-diff-line wc-muted">（仅空白或顺序微调）</div>';
+    return rows.join('') || '<div class="wc-diff-line wc-muted">(chỉ thay đổi khoảng trắng hoặc thứ tự)</div>';
 }
 
 function formatBytes(n) {
@@ -40,7 +40,7 @@ function formatBytes(n) {
     return `${(b / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-// 持久保活最近一次导出的 Blob URL（绝不在 1s 后提前 revoke，避免手机 WebView / 系统保存框异步读到 0B 空文件）
+// Giữ sống lâu Blob URL của lần xuất gần nhất (tuyệt đối không revoke sớm sau 1s, tránh WebView điện thoại / hộp lưu hệ thống đọc bất đồng bộ ra file rỗng 0B)
 let activeDownloadUrl = '';
 let activeRevokeTimer = null;
 
@@ -54,7 +54,7 @@ function replaceActiveBlobUrl(blob) {
         activeDownloadUrl = '';
     }
     activeDownloadUrl = URL.createObjectURL(blob);
-    // 10 分钟后兜底回收，期间随时可由系统下载器读取或手动点击重新下载
+    // Thu hồi dự phòng sau 10 phút, trong lúc đó trình tải xuống hệ thống có thể đọc bất cứ lúc nào hoặc bấm tải lại thủ công
     activeRevokeTimer = setTimeout(() => {
         activeRevokeTimer = null;
         if (activeDownloadUrl) {
@@ -82,7 +82,7 @@ function blobToDataUrl(blob) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(reader.error || new Error('读取文件数据失败'));
+        reader.onerror = () => reject(reader.error || new Error('Đọc dữ liệu file thất bại'));
         reader.readAsDataURL(blob);
     });
 }
@@ -116,22 +116,22 @@ export function buildLintAgentPrompt(issues = [], { maxItems = 15 } = {}) {
     if (!picked.length) return '';
     const slice = picked.slice(0, maxItems);
     const lines = [
-        '请帮我逐条核查以下全库体检发现的问题，先用工具读取对应词条，必要时查对应楼层原文核实后再按当前权限修改：',
-        '- 孤立词条或零入链：若核实为一次性路人或重复碎片页，直接调用 delete_page 删除；若是有效词条，在相关人物或事件页补上 [[双链]] 引用。',
-        '- 长期未更新或关系滞后：对照后续楼层原文核实最新关系，更新文案时务必同步把末尾的楼层号更新为最新核实楼层。',
-        '- 断链、死人复活或设定冲突：先查原文确认事实，再修正词条。',
+        'Hãy giúp tôi kiểm tra từng mục các vấn đề phát hiện khi khám toàn kho dưới đây. Trước tiên dùng công cụ đọc mục từ tương ứng, khi cần thì tra nguyên văn tầng tương ứng để xác minh, rồi sửa theo quyền hiện tại:',
+        '- Mục từ cô lập hoặc không có liên kết đến: nếu xác minh là người qua đường xuất hiện một lần hoặc trang mảnh vụn trùng lặp, gọi thẳng delete_page để xóa; nếu là mục từ hợp lệ, bổ sung tham chiếu [[liên kết đôi]] ở trang nhân vật hoặc sự kiện liên quan.',
+        '- Lâu không cập nhật hoặc quan hệ tụt hậu: đối chiếu nguyên văn các tầng sau để xác minh quan hệ mới nhất; khi cập nhật nội dung nhất định phải đồng bộ cập nhật số tầng ở cuối thành tầng mới nhất đã xác minh.',
+        '- Liên kết gãy, người chết sống lại hoặc xung đột thiết lập: tra nguyên văn xác nhận sự thật trước, rồi mới sửa mục từ.',
         '',
-        '待核查清单：'
+        'Danh sách cần kiểm tra:'
     ];
     slice.forEach((iss, i) => {
         const sev = iss.severity || 'WARNING';
         const code = iss.code || 'ISSUE';
-        const page = iss.page_id || '未知词条';
+        const page = iss.page_id || 'Mục từ không rõ';
         const detail = String(iss.detail || '').trim();
-        lines.push(`${i + 1}. [${sev}][${code}] 词条「${page}」：${detail}`);
+        lines.push(`${i + 1}. [${sev}][${code}] Mục từ "${page}": ${detail}`);
     });
     if (picked.length > slice.length) {
-        lines.push(`（以上展示前 ${slice.length} 条，共选中 ${picked.length} 条；处理完这批后请汇总已修改与需保留的条目）`);
+        lines.push(`(Trên đây hiển thị ${slice.length} mục đầu, đã chọn tổng ${picked.length} mục; xử lý xong đợt này hãy tổng kết các mục đã sửa và cần giữ lại)`);
     }
     return lines.join('\n');
 }
@@ -152,7 +152,7 @@ export function createReviewHistoryTab(app) {
         const head = await app.vcs.getHeadCommit();
         const history = head ? await app.vcs.getHistory(head.commitId, 40) : [];
 
-        // 切换聊天记忆库后自动清空旧聊天的体检报告与忽略列表
+        // Sau khi chuyển kho ký ức của hội thoại, tự xóa báo cáo khám và danh sách bỏ qua của hội thoại cũ
         const curVaultId = head?.vaultId || app.vcs.activeVaultId || null;
         if (lastLintMeta.vaultId && curVaultId && lastLintMeta.vaultId !== curVaultId) {
             lastLintReport = null;
@@ -162,25 +162,25 @@ export function createReviewHistoryTab(app) {
 
         container.innerHTML = '';
 
-        // 1. 审核拦截风控策略
+        // 1. Chính sách kiểm soát rủi ro chặn duyệt
         const policySec = document.createElement('section');
         policySec.className = 'wc-section';
         policySec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">审核拦截风控策略</h3>
+                <h3 class="wc-section-title">Chính sách kiểm soát rủi ro chặn duyệt</h3>
             </div>
-            <div class="wc-segmented" role="group" aria-label="审核策略">
-                <button type="button" class="wc-seg-btn" data-rpol="auto" aria-pressed="${revPolicy === 'auto'}">全自动静默入库</button>
-                <button type="button" class="wc-seg-btn" data-rpol="risk" aria-pressed="${revPolicy === 'risk'}">仅拦截高风险变更</button>
-                <button type="button" class="wc-seg-btn" data-rpol="always" aria-pressed="${revPolicy === 'always'}">每批均需人工审批</button>
+            <div class="wc-segmented" role="group" aria-label="Chính sách duyệt">
+                <button type="button" class="wc-seg-btn" data-rpol="auto" aria-pressed="${revPolicy === 'auto'}">Tự động nhập kho im lặng hoàn toàn</button>
+                <button type="button" class="wc-seg-btn" data-rpol="risk" aria-pressed="${revPolicy === 'risk'}">Chỉ chặn thay đổi rủi ro cao</button>
+                <button type="button" class="wc-seg-btn" data-rpol="always" aria-pressed="${revPolicy === 'always'}">Mỗi lô đều cần duyệt thủ công</button>
             </div>
             ${revPolicy === 'risk' ? `
                 <div class="wc-row">
-                    <label class="wc-check-row"><input type="checkbox" data-rflag="deathOrMissing" ${flags.deathOrMissing ? 'checked' : ''} /><span>死亡/失踪</span></label>
-                    <label class="wc-check-row"><input type="checkbox" data-rflag="secretChanged" ${flags.secretChanged ? 'checked' : ''} /><span>核心秘密变更</span></label>
-                    <label class="wc-check-row"><input type="checkbox" data-rflag="relationFlip" ${flags.relationFlip ? 'checked' : ''} /><span>关系敌友反转</span></label>
-                    <label class="wc-check-row"><input type="checkbox" data-rflag="shrinkOver30" ${flags.shrinkOver30 ? 'checked' : ''} /><span>单页缩水 >30%</span></label>
-                    <label class="wc-check-row"><input type="checkbox" data-rflag="conflictAlert" ${flags.conflictAlert ? 'checked' : ''} /><span>设定冲突告警</span></label>
+                    <label class="wc-check-row"><input type="checkbox" data-rflag="deathOrMissing" ${flags.deathOrMissing ? 'checked' : ''} /><span>Tử vong/mất tích</span></label>
+                    <label class="wc-check-row"><input type="checkbox" data-rflag="secretChanged" ${flags.secretChanged ? 'checked' : ''} /><span>Bí mật cốt lõi thay đổi</span></label>
+                    <label class="wc-check-row"><input type="checkbox" data-rflag="relationFlip" ${flags.relationFlip ? 'checked' : ''} /><span>Quan hệ đảo chiều thù/bạn</span></label>
+                    <label class="wc-check-row"><input type="checkbox" data-rflag="shrinkOver30" ${flags.shrinkOver30 ? 'checked' : ''} /><span>Một trang co lại >30%</span></label>
+                    <label class="wc-check-row"><input type="checkbox" data-rflag="conflictAlert" ${flags.conflictAlert ? 'checked' : ''} /><span>Cảnh báo xung đột thiết lập</span></label>
                 </div>
             ` : ''}
         `;
@@ -197,18 +197,18 @@ export function createReviewHistoryTab(app) {
         });
         container.appendChild(policySec);
 
-        // 2. 红绿 Diff 待审列表
+        // 2. Danh sách chờ duyệt Diff đỏ xanh
         const revSec = document.createElement('section');
         revSec.className = 'wc-section';
         revSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">待审变更队列（${qState.reviews.length}）</h3>
+                <h3 class="wc-section-title">Hàng đợi thay đổi chờ duyệt (${qState.reviews.length})</h3>
             </div>
-            ${qState.reviews.length === 0 ? '<div class="wc-muted">当前没有待审批的高风险变更。</div>' : ''}
+            ${qState.reviews.length === 0 ? '<div class="wc-muted">Hiện không có thay đổi rủi ro cao nào chờ duyệt.</div>' : ''}
         `;
 
-        // 按楼层从早到晚展示：审批有强制顺序（见 approveReview），界面顺序必须与之一致，
-        // 不能再用队列的 unshift 倒序诱导用户先批晚批次
+        // Hiển thị theo tầng từ sớm đến muộn: duyệt có thứ tự bắt buộc (xem approveReview), thứ tự giao diện phải khớp với nó,
+        // không được dùng thứ tự ngược unshift của hàng đợi để dụ người dùng duyệt lô muộn trước
         const sortedReviews = [...qState.reviews].sort((a, b) => Number(a.floorRange?.[0] ?? 0) - Number(b.floorRange?.[0] ?? 0));
         for (const rev of sortedReviews) {
             const box = document.createElement('div');
@@ -217,21 +217,21 @@ export function createReviewHistoryTab(app) {
                 <div class="wc-section-head">
                     <div>
                         <strong class="wc-mono">${esc(rev.batchId)}</strong>
-                        <span class="wc-tag wc-tag-warn" style="margin-left:6px;">${esc((rev.reasons || []).join('；'))}</span>
+                        <span class="wc-tag wc-tag-warn" style="margin-left:6px;">${esc((rev.reasons || []).join('; '))}</span>
                     </div>
                     <div class="wc-row">
-                        <button type="button" class="wc-btn wc-btn-sm wc-btn-primary" data-approve="${esc(rev.id)}">合入已勾选变更</button>
-                        <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" data-reject="${esc(rev.id)}">驳回整批</button>
+                        <button type="button" class="wc-btn wc-btn-sm wc-btn-primary" data-approve="${esc(rev.id)}">Hợp nhất các thay đổi đã chọn</button>
+                        <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" data-reject="${esc(rev.id)}">Bác bỏ cả lô</button>
                     </div>
                 </div>
                 <div class="wc-row">
-                    <button type="button" class="wc-btn wc-btn-sm" data-expand-diffs>展开 ${(rev.fileDiffs || []).length} 个文件变更（默认折叠，避免待审一多就卡死）</button>
+                    <button type="button" class="wc-btn wc-btn-sm" data-expand-diffs>Mở ${(rev.fileDiffs || []).length} thay đổi file (mặc định thu gọn, tránh treo máy khi nhiều mục chờ duyệt)</button>
                 </div>
                 <div class="wc-list" data-diff-list hidden></div>
             `;
 
-            // 懒渲染：Diff 与全文编辑框只在用户展开这一条待审时才生成 DOM。
-            // 以前一次性渲染全部待审的全部文件全文，囤十几条就能把手机页面拖死。
+            // Render lười: Diff và khung sửa toàn văn chỉ tạo DOM khi người dùng mở mục chờ duyệt này.
+            // Trước đây render một lần toàn văn mọi file của mọi mục chờ duyệt, tích hơn chục mục là đủ làm trang điện thoại đơ.
             let diffsRendered = false;
             box.querySelector('[data-expand-diffs]').addEventListener('click', (ev) => {
                 const list = box.querySelector('[data-diff-list]');
@@ -245,7 +245,7 @@ export function createReviewHistoryTab(app) {
                                     <span class="wc-mono" style="font-size:13px;">${esc(d.relPath)}</span>
                                     <span class="wc-tag">${esc(d.status)}</span>
                                 </label>
-                                <button type="button" class="wc-btn wc-btn-sm" data-toggle-edit="${idx}">行内微调</button>
+                                <button type="button" class="wc-btn wc-btn-sm" data-toggle-edit="${idx}">Tinh chỉnh trong dòng</button>
                             </div>
                             <div class="wc-diff-view">${renderLineDiff(d.before, d.after)}</div>
                             <textarea class="wc-textarea wc-textarea-mono wc-diff-edit" data-rel="${esc(d.relPath)}" hidden style="min-height:130px;">${esc(d.after)}</textarea>
@@ -260,11 +260,11 @@ export function createReviewHistoryTab(app) {
                     });
                 }
                 list.hidden = !list.hidden;
-                ev.currentTarget.textContent = list.hidden ? `展开 ${(rev.fileDiffs || []).length} 个文件变更` : '收起文件变更';
+                ev.currentTarget.textContent = list.hidden ? `Mở ${(rev.fileDiffs || []).length} thay đổi file` : 'Thu gọn thay đổi file';
             });
 
             box.querySelector('[data-approve]').addEventListener('click', async () => {
-                // 未展开 Diff 时传 null = 整批按三方合并合入；展开后才按勾选/微调合入
+                // Khi chưa mở Diff thì truyền null = hợp nhất cả lô theo merge ba bên; mở rồi mới hợp nhất theo lựa chọn/tinh chỉnh
                 const checks = box.querySelectorAll('.wc-diff-pick');
                 let approvedMap = null;
                 if (checks.length) {
@@ -283,14 +283,14 @@ export function createReviewHistoryTab(app) {
                     return;
                 }
                 app.syncStatus();
-                showToast(`已合入待审批次 ${rev.batchId}`);
+                showToast(`Đã hợp nhất lô chờ duyệt ${rev.batchId}`);
                 renderReviewHistory(container);
             });
 
             box.querySelector('[data-reject]').addEventListener('click', async () => {
                 await app.jobQueue.rejectReview(rev.id);
                 app.syncStatus();
-                showToast(`已驳回 ${rev.batchId}`);
+                showToast(`Đã bác bỏ ${rev.batchId}`);
                 renderReviewHistory(container);
             });
 
@@ -298,7 +298,7 @@ export function createReviewHistoryTab(app) {
         }
         container.appendChild(revSec);
 
-        // 3. 一键全库体检（wiki_lint + rp_lint + 小白X 核查单，点击直跳页签 2 或一键移交维护助手核查修复）
+        // 3. Khám toàn kho một chạm (wiki_lint + rp_lint + phiếu kiểm tra XiaoBaiX, bấm nhảy thẳng sang tab 2 hoặc một chạm chuyển cho Trợ lý bảo trì kiểm tra sửa)
         const lintSec = document.createElement('section');
         lintSec.className = 'wc-section';
         const rawLintIssues = lastLintReport?.issues || [];
@@ -314,15 +314,15 @@ export function createReviewHistoryTab(app) {
 
         lintSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">全库健康体检</h3>
+                <h3 class="wc-section-title">Khám sức khỏe toàn kho</h3>
                 <div class="wc-row">
-                    ${lastLintReport ? '<button type="button" class="wc-btn wc-btn-sm wc-btn-ghost" id="wc-clear-lint-btn">清空列表</button>' : ''}
-                    <button type="button" class="wc-btn wc-btn-primary wc-btn-sm" id="wc-run-lint-btn">${lintOutdated ? '重新全库体检' : '一键全库体检'}</button>
+                    ${lastLintReport ? '<button type="button" class="wc-btn wc-btn-sm wc-btn-ghost" id="wc-clear-lint-btn">Xóa danh sách</button>' : ''}
+                    <button type="button" class="wc-btn wc-btn-primary wc-btn-sm" id="wc-run-lint-btn">${lintOutdated ? 'Khám lại toàn kho' : 'Khám toàn kho một chạm'}</button>
                 </div>
             </div>
             ${lintOutdated ? `
                 <div class="wc-banner" data-tone="warn" style="padding:10px 12px;font-size:13px;">
-                    <span>知识库已有新提交（如维护助手刚刚落盘修改），下方仍是 ${esc(checkedTimeStr)} 的旧体检快照，请点击右上角「重新全库体检」刷新。</span>
+                    <span>Kho tri thức đã có commit mới (vd. Trợ lý bảo trì vừa ghi sửa đổi), bên dưới vẫn là ảnh chụp khám cũ lúc ${esc(checkedTimeStr)}, hãy bấm "Khám lại toàn kho" ở góc trên phải để làm mới.</span>
                 </div>
             ` : ''}
             ${lastLintReport ? `
@@ -331,26 +331,26 @@ export function createReviewHistoryTab(app) {
                         <span class="wc-tag ${visibleErrCount ? 'wc-tag-danger' : 'wc-tag-ok'}">ERROR ${visibleErrCount}</span>
                         <span class="wc-tag ${visibleWarnCount ? 'wc-tag-warn' : ''}">WARNING ${visibleWarnCount}</span>
                         <span class="wc-tag">INFO ${visibleInfoCount}</span>
-                        ${checkedTimeStr ? `<span class="wc-muted" style="font-size:12px;">检查于 ${esc(checkedTimeStr)}</span>` : ''}
+                        ${checkedTimeStr ? `<span class="wc-muted" style="font-size:12px;">Kiểm tra lúc ${esc(checkedTimeStr)}</span>` : ''}
                     </div>
                     ${lintIssues.length ? `
                         <div class="wc-row">
-                            <button type="button" class="wc-btn wc-btn-sm" id="wc-lint-toggle-all">全选/反选</button>
-                            <button type="button" class="wc-btn wc-btn-sm" id="wc-lint-prefill-agent">填入助手输入框</button>
-                            <button type="button" class="wc-btn wc-btn-primary wc-btn-sm" id="wc-lint-send-agent">交给维护助手核查（${defaultPickedCount || lintIssues.length}）</button>
+                            <button type="button" class="wc-btn wc-btn-sm" id="wc-lint-toggle-all">Chọn tất/Đảo chọn</button>
+                            <button type="button" class="wc-btn wc-btn-sm" id="wc-lint-prefill-agent">Điền vào ô nhập của trợ lý</button>
+                            <button type="button" class="wc-btn wc-btn-primary wc-btn-sm" id="wc-lint-send-agent">Giao cho Trợ lý bảo trì kiểm tra (${defaultPickedCount || lintIssues.length})</button>
                         </div>
                     ` : ''}
                 </div>
-                <div class="wc-table-wrap" tabindex="0" role="region" aria-label="体检问题表">
+                <div class="wc-table-wrap" tabindex="0" role="region" aria-label="Bảng vấn đề khám">
                     <table class="wc-table">
                         <thead>
                             <tr>
-                                <th>选</th>
-                                <th>级别</th>
-                                <th>代码</th>
-                                <th>词条</th>
-                                <th>详情</th>
-                                <th>操作</th>
+                                <th>Chọn</th>
+                                <th>Mức</th>
+                                <th>Mã</th>
+                                <th>Mục từ</th>
+                                <th>Chi tiết</th>
+                                <th>Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -358,24 +358,24 @@ export function createReviewHistoryTab(app) {
                                 const autoCheck = iss.severity === 'ERROR' || iss.severity === 'WARNING' || defaultPickedCount === 0;
                                 return `
                                     <tr>
-                                        <td data-label="选中"><input type="checkbox" class="wc-lint-pick" data-lint-idx="${idx}" ${autoCheck ? 'checked' : ''} aria-label="选中第 ${idx + 1} 条体检问题" /></td>
-                                        <td data-label="级别"><span class="wc-tag ${iss.severity === 'ERROR' ? 'wc-tag-danger' : (iss.severity === 'WARNING' ? 'wc-tag-warn' : '')}">${esc(iss.severity)}</span></td>
-                                        <td data-label="代码" class="wc-mono">${esc(iss.code)}</td>
-                                        <td data-label="词条"><button type="button" class="wc-wikilink" data-lint-jump="${esc(iss.page_id)}">${esc(iss.page_id)}</button></td>
-                                        <td data-label="详情">${esc(iss.detail)}</td>
-                                        <td data-label="操作">
+                                        <td data-label="Chọn"><input type="checkbox" class="wc-lint-pick" data-lint-idx="${idx}" ${autoCheck ? 'checked' : ''} aria-label="Chọn vấn đề khám thứ ${idx + 1}" /></td>
+                                        <td data-label="Mức"><span class="wc-tag ${iss.severity === 'ERROR' ? 'wc-tag-danger' : (iss.severity === 'WARNING' ? 'wc-tag-warn' : '')}">${esc(iss.severity)}</span></td>
+                                        <td data-label="Mã" class="wc-mono">${esc(iss.code)}</td>
+                                        <td data-label="Mục từ"><button type="button" class="wc-wikilink" data-lint-jump="${esc(iss.page_id)}">${esc(iss.page_id)}</button></td>
+                                        <td data-label="Chi tiết">${esc(iss.detail)}</td>
+                                        <td data-label="Thao tác">
                                             <div class="wc-row" style="gap:4px;">
-                                                <button type="button" class="wc-btn wc-btn-sm" data-lint-one-agent="${idx}">交给助手</button>
-                                                <button type="button" class="wc-btn wc-btn-sm wc-btn-ghost" data-lint-dismiss="${idx}">忽略</button>
+                                                <button type="button" class="wc-btn wc-btn-sm" data-lint-one-agent="${idx}">Giao trợ lý</button>
+                                                <button type="button" class="wc-btn wc-btn-sm wc-btn-ghost" data-lint-dismiss="${idx}">Bỏ qua</button>
                                             </div>
                                         </td>
                                     </tr>
                                 `;
-                            }).join('') || '<tr><td colspan="6" class="wc-muted">体检通过，当前无待处理问题。</td></tr>'}
+                            }).join('') || '<tr><td colspan="6" class="wc-muted">Khám đạt, hiện không có vấn đề cần xử lý.</td></tr>'}
                         </tbody>
                     </table>
                 </div>
-            ` : '<div class="wc-muted">点击右侧按钮执行图谱体检、RP 逻辑体检与旧摘要对照核查，发现的问题可直接交给维护助手核实修改。</div>'}
+            ` : '<div class="wc-muted">Bấm nút bên phải để chạy khám đồ thị, khám logic RP và đối chiếu với tóm tắt cũ; vấn đề phát hiện được có thể giao thẳng cho Trợ lý bảo trì xác minh và sửa.</div>'}
         `;
         lintSec.querySelector('#wc-clear-lint-btn')?.addEventListener('click', () => {
             lastLintReport = null;
@@ -388,7 +388,7 @@ export function createReviewHistoryTab(app) {
             if (!app.vaultManager.mainVault) return;
             const headNow = await app.vcs.getHeadCommit();
             const curFiles = await app.vcs.getActiveFiles();
-            // 体检前确保使用独立最新影子索引，避免内存中残留已修改前的旧页面或旧链接关系
+            // Trước khi khám bảo đảm dùng shadow index độc lập mới nhất, tránh trong bộ nhớ còn sót trang cũ hoặc quan hệ liên kết cũ trước khi sửa
             const freshVault = app.vaultManager.createStagingVault();
             let combined;
             try {
@@ -421,7 +421,7 @@ export function createReviewHistoryTab(app) {
                 commitId: headNow?.commitId || null,
                 checkedAt: Date.now()
             };
-            showToast(`体检完成：${combined.error_count} 错误 / ${combined.warning_count} 警告 / ${combined.info_count} 提示`);
+            showToast(`Khám xong: ${combined.error_count} lỗi / ${combined.warning_count} cảnh báo / ${combined.info_count} gợi ý`);
             renderReviewHistory(container);
         });
         lintSec.querySelectorAll('[data-lint-dismiss]').forEach((btn) => {
@@ -441,7 +441,7 @@ export function createReviewHistoryTab(app) {
             const sendBtn = lintSec.querySelector('#wc-lint-send-agent');
             if (!sendBtn) return;
             const n = lintSec.querySelectorAll('.wc-lint-pick:checked').length;
-            sendBtn.textContent = `交给维护助手核查（${n}）`;
+            sendBtn.textContent = `Giao cho Trợ lý bảo trì kiểm tra (${n})`;
             sendBtn.disabled = n === 0;
         };
         lintSec.querySelectorAll('.wc-lint-pick').forEach((cb) => {
@@ -455,13 +455,13 @@ export function createReviewHistoryTab(app) {
         });
         const dispatchLintToAgent = (items, { autoSend = true } = {}) => {
             if (!items.length) {
-                showToast('请先勾选至少一条体检问题');
+                showToast('Hãy chọn ít nhất một vấn đề khám');
                 return;
             }
             const prompt = buildLintAgentPrompt(items);
             const title = items.length === 1
-                ? `核查：${String(items[0].page_id || items[0].code || '体检项').slice(0, 14)}`
-                : `体检核查 (${items.length}项)`;
+                ? `Kiểm tra: ${String(items[0].page_id || items[0].code || 'Mục khám').slice(0, 14)}`
+                : `Kiểm tra khám (${items.length} mục)`;
             app.workspace.selectTab('agent', {
                 payload: {
                     prompt,
@@ -490,18 +490,18 @@ export function createReviewHistoryTab(app) {
         });
         container.appendChild(lintSec);
 
-        // 4. 版本时光机与 Obsidian .zip / 脱敏配置导入导出
+        // 4. Cỗ máy thời gian phiên bản và nhập/xuất Obsidian .zip / cấu hình đã ẩn thông tin nhạy cảm
         const histSec = document.createElement('section');
         histSec.className = 'wc-section';
         histSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">版本时光机与备份互通</h3>
+                <h3 class="wc-section-title">Cỗ máy thời gian phiên bản và sao lưu</h3>
                 <div class="wc-row">
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-export-zip">导出 Obsidian (.zip)</button>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-export-wiki-only">仅导出 Wiki (.zip)</button>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-import-zip">导入 Obsidian (.zip)</button>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-export-cfg">导出脱敏配置</button>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-import-cfg">导入配置</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-export-zip">Xuất Obsidian (.zip)</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-export-wiki-only">Chỉ xuất Wiki (.zip)</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-import-zip">Nhập Obsidian (.zip)</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-export-cfg">Xuất cấu hình ẩn danh</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-import-cfg">Nhập cấu hình</button>
                     <input type="file" id="wc-zip-file" accept=".zip" hidden />
                     <input type="file" id="wc-cfg-file" accept=".json" hidden />
                 </div>
@@ -519,28 +519,28 @@ export function createReviewHistoryTab(app) {
                                     <span class="wc-mono" style="font-size:13px;font-weight:600;">${esc(c.commitId.slice(0, 14))}</span>
                                     <span class="wc-tag">${esc(c.source)}</span>
                                     <span class="wc-tag">${esc(range)}</span>
-                                    ${isHead ? '<span class="wc-tag wc-tag-ok">当前 HEAD</span>' : ''}
+                                    ${isHead ? '<span class="wc-tag wc-tag-ok">HEAD hiện tại</span>' : ''}
                                     ${c.starTag ? `<span class="wc-tag wc-tag-warn">${esc(c.starTag)}</span>` : ''}
                                 </div>
-                                <div style="margin-top:4px;font-size:14px;overflow-wrap:anywhere;">${esc(c.summary || '无摘要')}</div>
+                                <div style="margin-top:4px;font-size:14px;overflow-wrap:anywhere;">${esc(c.summary || 'Không có tóm tắt')}</div>
                                 <div class="wc-muted" style="font-size:12px;">${esc(dt)}</div>
                             </div>
                             <div class="wc-row wc-history-actions">
-                                <button type="button" class="wc-btn wc-btn-sm" data-star="${esc(c.commitId)}">${c.starTag ? '取消星标' : '星标'}</button>
-                                <button type="button" class="wc-btn wc-btn-sm ${isHead ? '' : 'wc-btn-primary'}" data-rollback="${esc(c.commitId)}" ${isHead ? 'disabled' : ''}>回滚至此</button>
-                                <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" data-del-commit="${esc(c.commitId)}" ${isHead ? 'disabled' : ''}>删除备份</button>
+                                <button type="button" class="wc-btn wc-btn-sm" data-star="${esc(c.commitId)}">${c.starTag ? 'Bỏ gắn sao' : 'Gắn sao'}</button>
+                                <button type="button" class="wc-btn wc-btn-sm ${isHead ? '' : 'wc-btn-primary'}" data-rollback="${esc(c.commitId)}" ${isHead ? 'disabled' : ''}>Quay lui về đây</button>
+                                <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" data-del-commit="${esc(c.commitId)}" ${isHead ? 'disabled' : ''}>Xóa bản sao lưu</button>
                             </div>
                         </div>
                     `;
-                }).join('') || '<div class="wc-muted" style="padding:10px 0;">暂无版本历史</div>'}
+                }).join('') || '<div class="wc-muted" style="padding:10px 0;">Chưa có lịch sử phiên bản</div>'}
             </div>
         `;
 
         histSec.querySelectorAll('[data-del-commit]').forEach((b) => {
             b.addEventListener('click', async () => {
-                if (!window.confirm('确认删除这笔备份吗？删除后将无法回滚到该版本（当前版本不受影响）。')) return;
+                if (!window.confirm('Xác nhận xóa bản sao lưu này? Sau khi xóa sẽ không thể quay lui về phiên bản này (phiên bản hiện tại không bị ảnh hưởng).')) return;
                 const n = await app.vcs.deleteCommits([b.dataset.delCommit]);
-                showToast(n > 0 ? '已删除该备份' : '删除失败（当前 HEAD 不可删）');
+                showToast(n > 0 ? 'Đã xóa bản sao lưu' : 'Xóa thất bại (không thể xóa HEAD hiện tại)');
                 renderReviewHistory(container);
             });
         });
@@ -548,13 +548,13 @@ export function createReviewHistoryTab(app) {
         cleanBtn.className = 'wc-row';
         cleanBtn.style.marginTop = '10px';
         cleanBtn.innerHTML = `
-            <button type="button" class="wc-btn wc-btn-danger" id="wc-clean-backups">清理未星标的旧备份（保留当前版本与星标）</button>
-            <button type="button" class="wc-btn" id="wc-gc-blobs">清理孤立存储块 (GC)</button>
+            <button type="button" class="wc-btn wc-btn-danger" id="wc-clean-backups">Dọn các bản sao lưu cũ chưa gắn sao (giữ phiên bản hiện tại và bản gắn sao)</button>
+            <button type="button" class="wc-btn" id="wc-gc-blobs">Dọn khối lưu trữ mồ côi (GC)</button>
         `;
         histSec.appendChild(cleanBtn);
         cleanBtn.querySelector('#wc-clean-backups').addEventListener('click', async () => {
             if (app.jobQueue.getState().isRunning || app.vcs.isWriting()) {
-                showToast('编译或写入任务进行中，请暂停或完成后再清理备份与存储块', 'warn');
+                showToast('Đang có tác vụ biên soạn hoặc ghi, hãy tạm dừng hoặc chờ xong rồi mới dọn bản sao lưu và khối lưu trữ', 'warn');
                 return;
             }
             const headNow = await app.vcs.getHeadCommit();
@@ -564,31 +564,31 @@ export function createReviewHistoryTab(app) {
             const targets = all
                 .filter((c) => c.commitId !== headNow.commitId && !c.starTag && !pendingParentIds.has(c.commitId))
                 .map((c) => c.commitId);
-            if (!targets.length) { showToast('没有可清理的旧备份'); return; }
-            if (!window.confirm(`将删除 ${targets.length} 笔未星标的旧备份，只保留当前版本、星标备份与待审依赖，并自动回收孤立存储块。确定吗？`)) return;
+            if (!targets.length) { showToast('Không có bản sao lưu cũ nào để dọn'); return; }
+            if (!window.confirm(`Sẽ xóa ${targets.length} bản sao lưu cũ chưa gắn sao, chỉ giữ phiên bản hiện tại, bản gắn sao và các phụ thuộc chờ duyệt, đồng thời tự thu hồi khối lưu trữ mồ côi. Xác nhận?`)) return;
             try {
                 const n = await app.vcs.deleteCommits(targets);
                 const gc = await app.vcs.gcOrphanBlobs();
-                showToast(`已清理 ${n} 笔旧备份，回收 ${gc.removedCount} 个孤立块（${formatBytes(gc.removedBytes)}）`);
+                showToast(`Đã dọn ${n} bản sao lưu cũ, thu hồi ${gc.removedCount} khối mồ côi (${formatBytes(gc.removedBytes)})`);
                 renderReviewHistory(container);
             } catch (err) {
-                showToast(`清理失败：${err?.message || err}`, 'danger');
+                showToast(`Dọn thất bại: ${err?.message || err}`, 'danger');
             }
         });
         cleanBtn.querySelector('#wc-gc-blobs').addEventListener('click', async () => {
             if (app.jobQueue.getState().isRunning || app.vcs.isWriting()) {
-                showToast('编译或写入任务进行中，请暂停或完成后再执行 GC', 'warn');
+                showToast('Đang có tác vụ biên soạn hoặc ghi, hãy tạm dừng hoặc chờ xong rồi mới chạy GC', 'warn');
                 return;
             }
             try {
                 const gc = await app.vcs.gcOrphanBlobs();
                 if (gc.removedCount === 0) {
-                    showToast(`当前无孤立存储块（共 ${gc.remainingCount} 块有效）`);
+                    showToast(`Hiện không có khối lưu trữ mồ côi (tổng ${gc.remainingCount} khối hợp lệ)`);
                 } else {
-                    showToast(`GC 完成：已回收 ${gc.removedCount} 个孤立块（约释放 ${formatBytes(gc.removedBytes)}）`);
+                    showToast(`GC xong: đã thu hồi ${gc.removedCount} khối mồ côi (giải phóng khoảng ${formatBytes(gc.removedBytes)})`);
                 }
             } catch (err) {
-                showToast(`GC 跳过：${err?.message || err}`, 'warn');
+                showToast(`Bỏ qua GC: ${err?.message || err}`, 'warn');
             }
         });
         histSec.querySelectorAll('[data-star]').forEach((b) => {
@@ -603,8 +603,8 @@ export function createReviewHistoryTab(app) {
                 await app.persistMetadataPointer(app.vcs.buildMetadataPointer(res.commit));
                 const unhideRes = await app.jobQueue.unhideAfterRollback(res.commit);
                 app.syncStatus();
-                const unhideNote = unhideRes?.unhiddenCount > 0 ? `，已恢复 ${unhideRes.unhiddenCount} 楼原文显示` : '';
-                showToast(`已回滚至 ${res.commit.commitId.slice(0, 12)}（耗时 ${res.elapsedMs.toFixed(1)}ms${unhideNote}）`);
+                const unhideNote = unhideRes?.unhiddenCount > 0 ? `, đã khôi phục hiển thị nguyên văn ${unhideRes.unhiddenCount} tầng` : '';
+                showToast(`Đã quay lui về ${res.commit.commitId.slice(0, 12)} (mất ${res.elapsedMs.toFixed(1)}ms${unhideNote})`);
                 renderReviewHistory(container);
             });
         });
@@ -625,15 +625,15 @@ export function createReviewHistoryTab(app) {
             exportReadyBox.style.justifyContent = 'space-between';
             exportReadyBox.innerHTML = `
                 <div class="wc-grow" style="font-size:13px;">
-                    <strong>已打包就绪：${esc(art.filename)}</strong>
+                    <strong>Đã đóng gói xong: ${esc(art.filename)}</strong>
                     <div class="wc-muted" style="font-size:12px;margin-top:2px;">
-                        实际大小 ${esc(formatBytes(art.byteLength))} · 共 ${art.fileCount} 个文件（Wiki ${art.wikiCount} / 原文 ${art.rawCount}）。若手机端直接下载为 0B，请点右侧「系统分享」或「兼容下载」。
+                        Kích thước thực ${esc(formatBytes(art.byteLength))} · Tổng ${art.fileCount} file (Wiki ${art.wikiCount} / nguyên văn ${art.rawCount}). Nếu trên điện thoại tải thẳng ra 0B, hãy bấm "Chia sẻ hệ thống" hoặc "Tải tương thích" bên phải.
                     </div>
                 </div>
                 <div class="wc-row" style="flex-shrink:0;">
-                    <a class="wc-btn wc-btn-sm" href="${esc(art.url)}" download="${esc(art.filename)}" rel="noopener" style="text-decoration:none;">重新下载</a>
-                    ${shareable ? '<button type="button" class="wc-btn wc-btn-sm wc-btn-primary" id="wc-export-share">系统分享</button>' : ''}
-                    ${allowDataUrl ? '<button type="button" class="wc-btn wc-btn-sm" id="wc-export-dataurl">兼容下载(防0B)</button>' : ''}
+                    <a class="wc-btn wc-btn-sm" href="${esc(art.url)}" download="${esc(art.filename)}" rel="noopener" style="text-decoration:none;">Tải lại</a>
+                    ${shareable ? '<button type="button" class="wc-btn wc-btn-sm wc-btn-primary" id="wc-export-share">Chia sẻ hệ thống</button>' : ''}
+                    ${allowDataUrl ? '<button type="button" class="wc-btn wc-btn-sm" id="wc-export-dataurl">Tải tương thích (chống 0B)</button>' : ''}
                 </div>
             `;
             exportReadyBox.querySelector('#wc-export-share')?.addEventListener('click', async () => {
@@ -642,7 +642,7 @@ export function createReviewHistoryTab(app) {
                     await navigator.share({ files: [file], title: art.filename });
                 } catch (err) {
                     if (err?.name !== 'AbortError') {
-                        showToast(`系统分享失败：${err?.message || err}`, 'danger');
+                        showToast(`Chia sẻ hệ thống thất bại: ${err?.message || err}`, 'danger');
                     }
                 }
             });
@@ -650,12 +650,12 @@ export function createReviewHistoryTab(app) {
                 const btn = ev.currentTarget;
                 btn.disabled = true;
                 const oldText = btn.textContent;
-                btn.textContent = '转换中…';
+                btn.textContent = 'Đang chuyển đổi…';
                 try {
                     await triggerDataUrlDownload(art.blob, art.filename);
-                    showToast(`已通过兼容模式触发下载（${formatBytes(art.byteLength)}）`);
+                    showToast(`Đã kích hoạt tải xuống qua chế độ tương thích (${formatBytes(art.byteLength)})`);
                 } catch (err) {
-                    showToast(`兼容下载失败：${err?.message || err}`, 'danger');
+                    showToast(`Tải tương thích thất bại: ${err?.message || err}`, 'danger');
                 } finally {
                     btn.disabled = false;
                     btn.textContent = oldText;
@@ -667,7 +667,7 @@ export function createReviewHistoryTab(app) {
         const runZipExport = async ({ includeRaw = true, triggerBtn }) => {
             if (triggerBtn) triggerBtn.disabled = true;
             const prevLabel = triggerBtn ? triggerBtn.textContent : '';
-            if (triggerBtn) triggerBtn.textContent = '正在打包…';
+            if (triggerBtn) triggerBtn.textContent = 'Đang đóng gói…';
             try {
                 const packed = await exportObsidianZipWithMeta(app.vcs, app.vaultManager, { includeRaw });
                 const charName = (app.getCharacterInfo().characterName || 'vault').replace(/[\\/:*?"<>|]/g, '-');
@@ -675,7 +675,7 @@ export function createReviewHistoryTab(app) {
                 const filename = `${charName}-F${packed.compiledThrough}-${suffix}.zip`;
                 const blob = new Blob([packed.bytes], { type: 'application/zip' });
                 if (blob.size !== packed.byteLength || blob.size < 22) {
-                    throw new Error(`生成的 Blob 大小异常（${blob.size} B）`);
+                    throw new Error(`Kích thước Blob tạo ra bất thường (${blob.size} B)`);
                 }
                 const url = triggerDownload(blob, filename);
                 lastExportArtifact = {
@@ -688,9 +688,9 @@ export function createReviewHistoryTab(app) {
                     rawCount: packed.rawCount
                 };
                 renderExportReadyBox();
-                showToast(`已打包 ${formatBytes(packed.byteLength)}（${packed.fileCount} 个文件）`);
+                showToast(`Đã đóng gói ${formatBytes(packed.byteLength)} (${packed.fileCount} file)`);
             } catch (err) {
-                showToast(`导出失败：${err.message}`, 'danger');
+                showToast(`Xuất thất bại: ${err.message}`, 'danger');
             } finally {
                 if (triggerBtn) {
                     triggerBtn.disabled = false;
@@ -716,36 +716,36 @@ export function createReviewHistoryTab(app) {
                 const preview = await previewObsidianZipImport(buf, app.vcs, { preserveExistingRaw: 'auto' });
                 const totalIncoming = preview.incomingWikiCount + preview.incomingRawCount;
                 if (totalIncoming === 0) {
-                    showToast('该 ZIP 中未检测到 wiki/ 或 raw/ 目录，已取消导入', 'danger');
+                    showToast('Không phát hiện thư mục wiki/ hoặc raw/ trong ZIP này, đã hủy nhập', 'danger');
                     return;
                 }
                 const lines = [
-                    `确认导入「${file.name}」？`,
-                    `变更预览：新增 +${preview.diff.added.length} / 修改 ~${preview.diff.modified.length} / 删除 -${preview.diff.removed.length}`
+                    `Xác nhận nhập "${file.name}"?`,
+                    `Xem trước thay đổi: thêm +${preview.diff.added.length} / sửa ~${preview.diff.modified.length} / xóa -${preview.diff.removed.length}`
                 ];
                 if (preview.preservedRawCount > 0) {
-                    lines.push(`已识别为仅 Wiki 导出包，自动保留当前库中的 ${preview.preservedRawCount} 份 raw/ 聊天原文（不会丢失溯源）。`);
+                    lines.push(`Đã nhận diện là gói xuất chỉ có Wiki, tự giữ lại ${preview.preservedRawCount} bản nguyên văn hội thoại raw/ trong kho hiện tại (không mất nguồn gốc truy vết).`);
                 }
                 if (preview.diff.removed.length > 0) {
                     const sampleRemoved = preview.diff.removed.slice(0, 6).join('\n  - ');
-                    lines.push(`将被移除的文件（${preview.diff.removed.length} 个）：\n  - ${sampleRemoved}${preview.diff.removed.length > 6 ? '\n  - …' : ''}`);
+                    lines.push(`Các file sẽ bị gỡ bỏ (${preview.diff.removed.length} file):\n  - ${sampleRemoved}${preview.diff.removed.length > 6 ? '\n  - …' : ''}`);
                 }
                 if (!window.confirm(lines.join('\n\n'))) return;
 
                 const res = await importObsidianZip(buf, app.vcs, app.vaultManager, { preserveExistingRaw: 'auto' });
                 await app.persistMetadataPointer(app.vcs.buildMetadataPointer(res.commit));
                 app.syncStatus();
-                showToast(`导入成功：+${res.diff.added.length} / ~${res.diff.modified.length} / -${res.diff.removed.length}${res.preservedRawCount ? `（已保留 ${res.preservedRawCount} 份 raw）` : ''}`);
+                showToast(`Nhập thành công: +${res.diff.added.length} / ~${res.diff.modified.length} / -${res.diff.removed.length}${res.preservedRawCount ? ` (đã giữ lại ${res.preservedRawCount} bản raw)` : ''}`);
                 renderReviewHistory(container);
             } catch (err) {
-                showToast(`导入失败：${err.message}`, 'danger');
+                showToast(`Nhập thất bại: ${err.message}`, 'danger');
             }
         });
 
         histSec.querySelector('#wc-export-cfg').addEventListener('click', () => {
             const text = app.settingsStore.exportSanitizedConfig();
             triggerDownload(new Blob([text], { type: 'application/json' }), 'st-wikicore-config-sanitized.json');
-            showToast('已导出脱敏配置（不含任何 API Key）');
+            showToast('Đã xuất cấu hình ẩn danh (không chứa bất kỳ API Key nào)');
         });
         const cfgInput = histSec.querySelector('#wc-cfg-file');
         histSec.querySelector('#wc-import-cfg').addEventListener('click', () => cfgInput.click());
@@ -755,10 +755,10 @@ export function createReviewHistoryTab(app) {
             try {
                 await app.settingsStore.importSanitizedConfig(await file.text());
                 app.syncStatus();
-                showToast('脱敏配置已导入');
+                showToast('Đã nhập cấu hình ẩn danh');
                 renderReviewHistory(container);
             } catch (err) {
-                showToast(`配置导入失败：${err.message}`);
+                showToast(`Nhập cấu hình thất bại: ${err.message}`);
             }
         });
 

@@ -1,4 +1,4 @@
-// ST-WikiCore 扩展主入口：探测 SillyTavern / TauriTavern 宿主、初始化存储与 WASM、挂载 generate_interceptor 与工作台 UI
+// Điểm vào chính của tiện ích ST-WikiCore: dò host SillyTavern / TauriTavern, khởi tạo lưu trữ và WASM, gắn generate_interceptor và UI bàn làm việc
 
 import { SettingsStore } from './src/config/settings-store.js';
 import { VaultManager } from './src/engine/vault-manager.js';
@@ -36,12 +36,12 @@ export async function bootstrapWikiCoreApp({
 } = {}) {
     const getCtx = () => stContextOverride || getSillyTavernContext();
 
-    // 1. 初始化多端存储适配器（优先 TauriTavern extension.store，否则 IndexedDB）与配置
+    // 1. Khởi tạo bộ chuyển đổi lưu trữ đa nền tảng (ưu tiên extension.store của TauriTavern, nếu không thì IndexedDB) và cấu hình
     const storage = await createStorageAdapter({ forceMemory: forceMemoryStorage });
     const settingsStore = new SettingsStore(storage);
     await settingsStore.load();
 
-    // 2. 初始化单线程 wikicore.wasm 引擎与内容寻址 Mini-VCS
+    // 2. Khởi tạo engine wikicore.wasm đơn luồng và Mini-VCS định địa chỉ theo nội dung
     const vaultManager = new VaultManager();
     await vaultManager.init();
     const vcs = new MiniVCS(storage, vaultManager);
@@ -64,9 +64,9 @@ export async function bootstrapWikiCoreApp({
         const ctx = getCtx();
         const ch = ctx?.characters?.[ctx?.characterId];
         return {
-            characterName: ch?.name || ctx?.name2 || '林雪',
+            characterName: ch?.name || ctx?.name2 || 'Nhân vật',
             characterDescription: ch?.description || '',
-            userName: ctx?.name1 || '主角'
+            userName: ctx?.name1 || 'Nhân vật chính'
         };
     };
 
@@ -81,12 +81,12 @@ export async function bootstrapWikiCoreApp({
             try {
                 await ctx.saveMetadata();
             } catch (err) {
-                console.warn('[ST-WikiCore] saveMetadata 失败:', err);
+                console.warn('[ST-WikiCore] saveMetadata thất bại:', err);
             }
         }
     };
 
-    // 3. 初始化只读检索管线与持久化断点编译队列
+    // 3. Khởi tạo pipeline truy xuất chỉ-đọc và hàng đợi biên soạn lưu bền có điểm dừng
     const readPipeline = new ReadPipeline({ vaultManager, vcs, settingsStore });
     const jobQueue = new CompileJobQueue({
         storage,
@@ -104,7 +104,7 @@ export async function bootstrapWikiCoreApp({
     jobQueue.bindVisibilityRecovery();
 
     let needsColdStart = false;
-    let chatBindGen = 0; // 切聊代次锁：快速连续切换聊天时丢弃过期绑定，防并发重建 WASM 互踩
+    let chatBindGen = 0; // Khóa thế hệ khi chuyển chat: khi chuyển chat liên tục nhanh thì bỏ các lần gắn đã hết hạn, chống dựng lại WASM song song giẫm chân nhau
 
     const app = {
         storage,
@@ -127,7 +127,7 @@ export async function bootstrapWikiCoreApp({
             const settings = settingsStore.get();
             const head = await vcs.getHeadCommit();
             const msgs = getMessages();
-            const validFloors = totalFloors(msgs); // 含 /hide 楼：楼层口径统一为 chat 数组位置
+            const validFloors = totalFloors(msgs); // Kể cả tầng /hide: cách tính tầng thống nhất theo vị trí trong mảng chat
             const compiledThrough = Number(head?.compiledThrough ?? 0);
             const qState = jobQueue.getState();
             const hasApi = await settingsStore.hasConfiguredApi();
@@ -183,7 +183,7 @@ export async function bootstrapWikiCoreApp({
             const myGen = ++chatBindGen;
             app.sendStatusBar?.reset();
             const msgs = getMessages();
-            const validFloors = totalFloors(msgs); // 含 /hide 楼：楼层口径统一为 chat 数组位置
+            const validFloors = totalFloors(msgs); // Kể cả tầng /hide: cách tính tầng thống nhất theo vị trí trong mảng chat
             const charInfo = getCharacterInfo();
             const chatMetadata = getChatMetadata();
             const res = await vcs.bindChatContext({
@@ -211,7 +211,7 @@ export async function bootstrapWikiCoreApp({
         }
     };
 
-    // 4. 挂载原生 <dialog> 工作台与 6 大功能页签
+    // 4. Gắn bàn làm việc <dialog> gốc và 6 tab chức năng lớn
     const workspace = new WorkspaceDialog({
         settingsStore,
         tabRenderers: {
@@ -248,9 +248,9 @@ export async function bootstrapWikiCoreApp({
         sendStatusBar.setStage(stage, detail);
     });
 
-    // 响应队列与版本库变化：
-    // - 'log' 事件仅走零重排局部日志追加，绝不重建整页 DOM（彻底根治并发重复卡片、滑动卡死与日志跳顶）
-    // - 其他状态变更合并防抖后再同步状态与刷新活跃页签
+    // Phản hồi thay đổi của hàng đợi và kho phiên bản:
+    // - sự kiện 'log' chỉ đi đường nối log cục bộ không reflow, tuyệt không dựng lại DOM cả trang (trị tận gốc thẻ trùng lặp khi song song, kẹt cuộn và log nhảy lên đầu)
+    // - các thay đổi trạng thái khác được gộp chống rung rồi mới đồng bộ trạng thái và làm mới tab đang mở
     let refreshTimer = null;
     const scheduleUiRefresh = () => {
         if (refreshTimer) return;
@@ -275,7 +275,7 @@ export async function bootstrapWikiCoreApp({
         app.syncStatus();
     });
 
-    // 5. 注册 SillyTavern generate_interceptor 全局钩子与 /wikicore 斜杠命令（兼容 QR 助手直接调用）
+    // 5. Đăng ký hook toàn cục generate_interceptor của SillyTavern và lệnh gạch chéo /wikicore (tương thích gọi trực tiếp từ trợ lý QR)
     globalThis.stWikiCoreGenerateInterceptor = async function stWikiCoreGenerateInterceptor(chat, contextSize, abort, type) {
         if (type !== 'quiet' && settingsStore.get().enabled) {
             sendStatusBar.start({ stage: 'starting' });
@@ -294,27 +294,27 @@ export async function bootstrapWikiCoreApp({
                     workspace.open();
                     return '';
                 },
-                helpString: '打开 ST-WikiCore 长期记忆工作台',
-                returns: '打开工作台弹窗'
+                helpString: 'Mở bàn làm việc ký ức dài hạn ST-WikiCore',
+                returns: 'Mở hộp thoại bàn làm việc'
             }));
         } else if (typeof ctxForCmd?.registerSlashCommand === 'function') {
             ctxForCmd.registerSlashCommand('wikicore', () => {
                 workspace.open();
                 return '';
-            }, [], '打开 ST-WikiCore 长期记忆工作台', true, true);
+            }, [], 'Mở bàn làm việc ký ức dài hạn ST-WikiCore', true, true);
         }
     } catch (err) {
-        console.warn('[ST-WikiCore] 注册 /wikicore 斜杠命令跳过:', err);
+        console.warn('[ST-WikiCore] Bỏ qua đăng ký lệnh gạch chéo /wikicore:', err);
     }
 
-    // 若用户启用了 QR 入口且酒馆已加载 quickReplyApi，首次自动静默补注册原生 QR 项（兼容 QR 助手美化菜单）
+    // Nếu người dùng bật lối vào QR và Tavern đã nạp quickReplyApi, lần đầu tự động âm thầm đăng ký bổ sung mục QR gốc (tương thích menu làm đẹp của trợ lý QR)
     if (settingsStore.get().showQrButton !== false) {
         setTimeout(() => {
             try { registerNativeQuickReply(); } catch { /* ignore */ }
         }, 1200);
     }
 
-    // 6. 绑定当前聊天上下文与酒馆事件总线
+    // 6. Gắn ngữ cảnh chat hiện tại và bus sự kiện của Tavern
     await app.handleChatChanged();
 
     const ctx = getCtx();
@@ -353,7 +353,7 @@ export async function bootstrapWikiCoreApp({
                 const msgs = getMessages();
                 const shift = detectFloorShift(msgs, head?.boundaryAnchor, compiledThrough);
                 if (shift.shifted) {
-                    const hint = `检测到已编译旧楼可能被删除（${shift.reason}），建议在「概览与调度」重编受影响区间或去时光机回滚。`;
+                    const hint = `Phát hiện có thể đã xóa tầng cũ đã biên soạn (${shift.reason}), nên biên soạn lại khoảng bị ảnh hưởng ở "Tổng quan & Điều phối" hoặc vào Cỗ máy thời gian để khôi phục.`;
                     jobQueue._pushLog(`⚠ ${hint}`);
                     showToast(hint, 'warn');
                 }
@@ -372,7 +372,7 @@ export async function bootstrapWikiCoreApp({
         if (et.MESSAGE_SWIPED) es.on(et.MESSAGE_SWIPED, onMsgMutate);
     }
 
-    // 兜底：若用户点击酒馆停止生成按钮但宿主未派发 GENERATION_STOPPED，确保秒表及时停止
+    // Chốt chặn: nếu người dùng bấm nút dừng sinh của Tavern mà host không phát GENERATION_STOPPED, bảo đảm đồng hồ bấm giờ dừng kịp thời
     if (typeof document !== 'undefined') {
         document.addEventListener('click', (e) => {
             const stopBtn = e.target?.closest?.('#mes_stop');
@@ -386,11 +386,11 @@ export async function bootstrapWikiCoreApp({
     return app;
 }
 
-// 在真实 SillyTavern / TauriTavern 环境中自动挂载（沙盒页可通过 window.__ST_WIKICORE_MANUAL_BOOT__ = true 接管启动）
+// Tự gắn trong môi trường SillyTavern / TauriTavern thật (trang sandbox có thể tiếp quản khởi động bằng window.__ST_WIKICORE_MANUAL_BOOT__ = true)
 if (typeof window !== 'undefined' && !window.__ST_WIKICORE_MANUAL_BOOT__) {
     const start = () => {
         bootstrapWikiCoreApp().catch((err) => {
-            console.error('[ST-WikiCore] 初始化失败（已安全降级不影响主程序）:', err);
+            console.error('[ST-WikiCore] Khởi tạo thất bại (đã hạ cấp an toàn, không ảnh hưởng chương trình chính):', err);
         });
     };
     if (document.readyState === 'loading') {

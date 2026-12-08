@@ -1,4 +1,4 @@
-// MainVault / StagingVault 封装：加载单线程 wikicore.wasm，管理快照恢复与索引重建
+// Đóng gói MainVault / StagingVault: nạp wikicore.wasm đơn luồng, quản lý khôi phục snapshot và dựng lại chỉ mục
 
 let wasmModulePromise = null;
 
@@ -180,7 +180,7 @@ export class VaultManager {
         return staging;
     }
 
-    // 从文件映射 { relPath: utf8Content } + rawHashes 构建任意 Vault 实例（单次全量 rebuildIndex）
+    // Dựng một Vault bất kỳ từ bảng ánh xạ file { relPath: utf8Content } + rawHashes (rebuildIndex toàn phần một lần)
     loadFilesIntoVault(vaultHandle, filesMap, rawHashes = {}) {
         vaultHandle.clear();
         for (const [relPath, content] of Object.entries(filesMap)) {
@@ -207,7 +207,7 @@ export class VaultManager {
         return { loadedFromSnapshot: false, stats };
     }
 
-    // 将通过校验的 StagingVault 原子切换为 MainVault（无阻塞替换前台只读实例）
+    // Chuyển nguyên tử StagingVault đã qua kiểm tra thành MainVault (thay thế không chặn instance chỉ-đọc ở tiền cảnh)
     promoteStagingToMain(stagingVault) {
         const old = this.mainVault;
         this.mainVault = stagingVault;

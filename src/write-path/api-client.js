@@ -1,12 +1,12 @@
-// OpenAI 兼容 API 客户端：直连、/models 拉取、连通测试、酒馆代理/Profile 复用、超时重试与可选 Embedding
+// Client API tương thích OpenAI: kết nối trực tiếp, kéo /models, kiểm tra kết nối, tái dùng proxy/Profile của Tavern, timeout có thử lại và Embedding tùy chọn
 
 export function normalizeBaseUrl(rawUrl) {
     let url = String(rawUrl || '').trim();
     if (!url) return '';
     url = url.replace(/\/+$/, '');
-    // 如果用户填了完整 endpoint（如 .../chat/completions 或 .../models），自动剥离尾部路径
+    // Nếu người dùng điền endpoint đầy đủ (vd. .../chat/completions hoặc .../models), tự bóc đường dẫn ở đuôi
     url = url.replace(/\/(chat\/completions|models|embeddings)$/i, '');
-    // 若路径不含版本号段（如 /v1 /v2 /v3 /openai/v1），默认补 /v1
+    // Nếu đường dẫn không có đoạn số phiên bản (vd. /v1 /v2 /v3 /openai/v1), mặc định bổ sung /v1
     try {
         const parsed = new URL(url);
         const path = parsed.pathname.replace(/\/+$/, '');
@@ -25,12 +25,12 @@ function sleep(ms) {
 
 async function fetchWithTimeout(fetchImpl, url, init, timeoutMs = 60000, externalSignal = null) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error(`请求超时 (${timeoutMs}ms)`)), timeoutMs);
-    const onExternalAbort = () => controller.abort(externalSignal.reason || new Error('已取消'));
+    const timer = setTimeout(() => controller.abort(new Error(`Yêu cầu quá thời gian (${timeoutMs}ms)`)), timeoutMs);
+    const onExternalAbort = () => controller.abort(externalSignal.reason || new Error('Đã hủy'));
     if (externalSignal) {
         if (externalSignal.aborted) {
             clearTimeout(timer);
-            throw new Error('任务已取消');
+            throw new Error('Tác vụ đã bị hủy');
         }
         externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
@@ -44,10 +44,10 @@ async function fetchWithTimeout(fetchImpl, url, init, timeoutMs = 60000, externa
 
 async function dispatchHttp({ url, method = 'GET', headers = {}, body = undefined, useStProxy = false, timeoutMs = 60000, fetchImpl = globalThis.fetch, signal = null }) {
     if (typeof fetchImpl !== 'function') {
-        throw new Error('当前环境缺少 fetch 实现');
+        throw new Error('Môi trường hiện tại thiếu cài đặt fetch');
     }
 
-    // 若用户开启经酒馆后端代理绕过手机 CORS（标准 SillyTavern 提供 /proxy/:url）
+    // Nếu người dùng bật proxy qua backend Tavern để vượt CORS trên điện thoại (SillyTavern chuẩn có /proxy/:url)
     let targetUrl = url;
     const reqHeaders = { ...headers };
     if (useStProxy && typeof window !== 'undefined' && !url.startsWith('/')) {
@@ -80,7 +80,7 @@ async function dispatchHttp({ url, method = 'GET', headers = {}, body = undefine
 
     if (!res.ok) {
         const detail = json?.error?.message || json?.message || text.slice(0, 240) || `HTTP ${res.status}`;
-        const err = new Error(`API 请求失败 (${res.status}): ${detail}`);
+        const err = new Error(`Yêu cầu API thất bại (${res.status}): ${detail}`);
         err.status = res.status;
         const retryAfterRaw = typeof res.headers?.get === 'function' ? res.headers.get('retry-after') : null;
         if (retryAfterRaw) {
@@ -102,7 +102,7 @@ async function dispatchHttp({ url, method = 'GET', headers = {}, body = undefine
 
 export async function fetchModels({ baseUrl, apiKey = '', useStProxy = false, timeoutMs = 20000, fetchImpl = globalThis.fetch }) {
     const base = normalizeBaseUrl(baseUrl);
-    if (!base) throw new Error('请先填写 API Base URL');
+    if (!base) throw new Error('Hãy điền API Base URL trước');
 
     const headers = { Accept: 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -127,8 +127,8 @@ export async function fetchModels({ baseUrl, apiKey = '', useStProxy = false, ti
 
 export async function testConnection({ baseUrl, apiKey = '', model, useStProxy = false, timeoutMs = 25000, fetchImpl = globalThis.fetch }) {
     const base = normalizeBaseUrl(baseUrl);
-    if (!base) throw new Error('请先填写 API Base URL');
-    if (!model) throw new Error('请先选择或填写模型 ID');
+    if (!base) throw new Error('Hãy điền API Base URL trước');
+    if (!model) throw new Error('Hãy chọn hoặc điền ID model trước');
 
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const headers = { 'Content-Type': 'application/json' };
@@ -143,7 +143,7 @@ export async function testConnection({ baseUrl, apiKey = '', model, useStProxy =
             temperature: 0,
             max_tokens: 64,
             messages: [
-                { role: 'system', content: '只输出合法 JSON 对象：{"ok":true}' },
+                { role: 'system', content: 'Chỉ xuất đối tượng JSON hợp lệ: {"ok":true}' },
                 { role: 'user', content: 'ping' }
             ]
         },
@@ -183,7 +183,7 @@ export async function chatCompletion({
     fetchImpl = globalThis.fetch,
     signal = null
 }) {
-    // 模式 2 / 3：复用酒馆主 API 或酒馆 Connection Profile
+    // Chế độ 2 / 3: tái dùng API chính của Tavern hoặc Connection Profile của Tavern
     if (connectionMode === 'st_main' || connectionMode === 'st_profile') {
         const ctx = stContext || (typeof window !== 'undefined' ? window.SillyTavern?.getContext?.() : null);
         if (connectionMode === 'st_profile' && ctx?.ConnectionManagerRequestService?.sendRequest) {
@@ -199,13 +199,13 @@ export async function chatCompletion({
             const out = await ctx.generateQuietPrompt(flatPrompt, false, false);
             return String(out || '');
         }
-        throw new Error('当前宿主未暴露 SillyTavern 生成接口，请切换为“自定义 OpenAI 兼容直连”模式');
+        throw new Error('Host hiện tại không mở giao diện sinh của SillyTavern, hãy chuyển sang chế độ "Kết nối trực tiếp tương thích OpenAI tự định nghĩa"');
     }
 
-    // 模式 1：自定义 OpenAI 兼容直连
+    // Chế độ 1: kết nối trực tiếp tương thích OpenAI tự định nghĩa
     const base = normalizeBaseUrl(profile?.baseUrl);
-    if (!base) throw new Error('API Base URL 未配置');
-    if (!profile?.model) throw new Error('模型 ID 未配置');
+    if (!base) throw new Error('Chưa cấu hình API Base URL');
+    if (!profile?.model) throw new Error('Chưa cấu hình ID model');
 
     const headers = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -219,7 +219,7 @@ export async function chatCompletion({
         max_tokens: Math.max(512, Number(profile.maxTokens ?? 8192)),
         messages
     };
-    // 推理模型（如 deepseek-reasoner）不支持部分采样参数与 json_object 约束，自动跳过以防空回/400
+    // Model suy luận (vd. deepseek-reasoner) không hỗ trợ một số tham số lấy mẫu và ràng buộc json_object, tự bỏ qua để tránh trả rỗng/400
     if (!isReasoner) {
         payload.temperature = Number(profile.temperature ?? 0.2);
         if (responseFormatJson) {
@@ -246,20 +246,20 @@ export async function chatCompletion({
             if (typeof content !== 'string' || !content.trim()) {
                 const hasReasoning = Boolean(choice?.message?.reasoning_content);
                 if (hasReasoning && finishReason === 'length') {
-                    throw new Error('推理模型思考链耗尽了 Max Tokens 导致正文为空：请将 Max Tokens 调大至 8192+ 或改用 deepseek-chat');
+                    throw new Error('Chuỗi suy nghĩ của model suy luận đã dùng hết Max Tokens khiến phần thân rỗng: hãy tăng Max Tokens lên 8192+ hoặc đổi sang deepseek-chat');
                 }
                 const preview = (text || '').slice(0, 160);
-                throw new Error(`接口返回空正文（finish_reason=${finishReason || 'unknown'}，原始片段：${preview || '空响应'}）`);
+                throw new Error(`Endpoint trả về thân rỗng (finish_reason=${finishReason || 'unknown'}, đoạn gốc: ${preview || 'phản hồi rỗng'})`);
             }
             return content;
         } catch (err) {
             lastErr = err;
-            // 若某些兼容网关不支持 response_format，首错立即去掉该字段重试
+            // Nếu một số gateway tương thích không hỗ trợ response_format, ngay lỗi đầu tiên bỏ trường đó rồi thử lại
             if (payload.response_format && (err.status === 400 || err.status === 422)) {
                 delete payload.response_format;
                 continue;
             }
-            // 明确的鉴权/路径配置错误直接早退，避免无意义等待重试
+            // Lỗi cấu hình xác thực/đường dẫn rõ ràng thì thoát sớm, tránh chờ thử lại vô nghĩa
             if (err.status === 401 || err.status === 403 || err.status === 404) {
                 throw err;
             }
@@ -272,7 +272,7 @@ export async function chatCompletion({
             await sleep(delayMs);
         }
     }
-    throw lastErr || new Error('未知 API 调用错误');
+    throw lastErr || new Error('Lỗi gọi API không xác định');
 }
 
 export async function createEmbedding({

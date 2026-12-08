@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>ST-WikiCore · 独立联调沙盒</title>
+    <title>ST-WikiCore · Sandbox debug độc lập</title>
     <link rel="stylesheet" href="../style.css" />
     <style>
         body {
@@ -63,7 +63,7 @@
             color: light-dark(#6e6e73, #8a8f98);
             margin-bottom: 4px;
         }
-        /* 故意模拟 SillyTavern 全局破坏性 input[type="range"] 样式，验证 .wc-range 完全免疫 */
+        /* Cố ý mô phỏng style input[type="range"] toàn cục gây hỏng của SillyTavern, kiểm chứng .wc-range miễn nhiễm hoàn toàn */
         input[type="range"] {
             background: #666;
             border: 2px solid #888;
@@ -135,35 +135,35 @@
 </head>
 <body>
     <header class="pg-topbar">
-        <span class="pg-brand">TauriTavern / SillyTavern 模拟宿主（顶栏零入侵）</span>
+        <span class="pg-brand">Host mô phỏng TauriTavern / SillyTavern (không xâm lấn thanh trên)</span>
     </header>
 
     <main class="pg-main wc-root">
         <div id="extensions_settings2"></div>
-        <div id="qr--bar"><div class="qr--buttons" style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="menu_button">示例QR</button></div></div>
+        <div id="qr--bar"><div class="qr--buttons" style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="menu_button">QR mẫu</button></div></div>
         <div class="pg-controls">
-            <button type="button" class="wc-btn wc-btn-primary" id="pg-open-btn">打开 WikiCore 工作台</button>
-            <button type="button" class="wc-btn" id="pg-simulate-send">模拟主模型发送拦截</button>
-            <button type="button" class="wc-btn" id="pg-inject-review">注入一条待审高风险 Diff</button>
-            <button type="button" class="wc-btn" id="pg-switch-legacy">切换 564 楼存量老档模式</button>
+            <button type="button" class="wc-btn wc-btn-primary" id="pg-open-btn">Mở bàn làm việc WikiCore</button>
+            <button type="button" class="wc-btn" id="pg-simulate-send">Mô phỏng chặn gửi của model chính</button>
+            <button type="button" class="wc-btn" id="pg-inject-review">Tiêm một Diff rủi ro cao chờ duyệt</button>
+            <button type="button" class="wc-btn" id="pg-switch-legacy">Chuyển sang chế độ hội thoại cũ 564 tầng</button>
         </div>
-        <div class="wc-muted" id="pg-status-line">正在初始化 WASM 引擎与 30 楼测试剧本…</div>
+        <div class="wc-muted" id="pg-status-line">Đang khởi tạo engine WASM và kịch bản test 30 tầng…</div>
         <section class="pg-chat-list" id="pg-chat-list"></section>
     </main>
 
     <div id="form_sheld">
         <form id="send_form">
-            <textarea id="send_textarea" rows="1" placeholder="输入对话测试发送进度与等待计时条…">林雪，残月玉佩上的暗纹有什么发现？</textarea>
-            <button type="button" class="wc-btn wc-btn-primary wc-btn-sm" id="send_but">发送</button>
-            <button type="button" class="wc-btn wc-btn-sm" id="mes_stop" hidden>停止</button>
+            <textarea id="send_textarea" rows="1" placeholder="Nhập lời thoại để test tiến độ gửi và bộ đếm chờ…">Lâm Tuyết, ám văn trên ngọc bội Tàn Nguyệt có phát hiện gì không?</textarea>
+            <button type="button" class="wc-btn wc-btn-primary wc-btn-sm" id="send_but">Gửi</button>
+            <button type="button" class="wc-btn wc-btn-sm" id="mes_stop" hidden>Dừng</button>
         </form>
     </div>
 
     <script>
-        // 阻止 index.js 提前自动挂载，由沙盒注入 Mock TauriTavern Store + Mock OpenAI API 后启动
+        // Chặn index.js tự gắn sớm, để sandbox tiêm Mock TauriTavern Store + Mock OpenAI API rồi mới khởi động
         window.__ST_WIKICORE_MANUAL_BOOT__ = true;
 
-        // 模拟手机端 TauriTavern extension.store（内存 + 可验证持久化）
+        // Mô phỏng extension.store của TauriTavern trên điện thoại (bộ nhớ + lưu bền có thể kiểm chứng)
         const ttBacking = new Map();
         window.__TAURITAVERN__ = {
             ready: Promise.resolve(true),
@@ -183,18 +183,18 @@
         import { bootstrapWikiCoreApp } from '../index.js';
         import { parsePageMarkdown, serializePageMarkdown, setSectionLocked } from '../src/engine/markdown-ast.js';
 
-        // 构造 30 楼仙侠测试剧本（带内嵌小白X 旧总结块）
+        // Dựng kịch bản test tiên hiệp 30 tầng (kèm khối tóm tắt cũ XiaoBaiX nhúng sẵn)
         const STORY_BEATS = [
-            ['主角', '秋雨初歇，我提着药篮踏上青云峰后山石阶，远远看见林雪独自站在藏经阁廊下擦拭佩剑。'],
-            ['林雪', '“你来得正好。”林雪收剑入鞘，压低声音，“外门执事赵铁柱昨夜在药园遇袭身亡，戒律堂李长老已封锁山门。”'],
-            ['主角', '我心中一凛，想起昨夜在梦里仿佛见到整座青云峰在血月下崩塌，忙问道：“凶手留下了什么线索？”'],
-            ['林雪', '林雪左右环顾确认四下无人，从袖中取出半枚刻有血月暗纹的残月玉佩塞入我手中：“这东西绝不能让李青-青云宗看见。”'],
-            ['主角', '我接过温润微凉的残月玉佩，暗自记住这是林雪托付给我的信物，点头与她约定暗中追查血月教渗透。'],
-            ['林雪', '“三更时分我在藏经阁二层等你。对了，坊间有弟子胡传血月教圣女就藏在宗门内，别把这些传闻当真。”'],
-            ['主角', '回到外门居所后，我整理了从藏经阁抄录的古籍残页，发现残月玉佩的纹路与百年前血月教密令如出一辙。'],
-            ['林雪', '三更梆子响过，林雪已在藏经阁二层点燃幽暗青灯，桌案上摊开青云宗布防图。<summary>旧版小白X卡片：林雪与主角在藏经阁二层结盟追查赵铁柱死因。</summary>'],
-            ['主角', '门外传来巡山弟子的低语，似乎是李青长老派人前来核查藏经阁深夜异响，我迅速吹熄青灯躲入书架暗影。'],
-            ['林雪', '林雪指尖凝聚灵气抹去案上茶渍，轻声道：“记住，我们结盟一事只有你我二人知晓，李长老绝不知情。”']
+            ['Nhân vật chính', 'Mưa thu vừa tạnh, ta xách giỏ thuốc bước lên bậc đá hậu sơn Thanh Vân Phong, từ xa đã thấy Lâm Tuyết một mình đứng dưới hành lang Tàng Kinh Các lau bội kiếm.'],
+            ['Lâm Tuyết', '“Ngươi đến đúng lúc.” Lâm Tuyết tra kiếm vào vỏ, hạ giọng, “Ngoại môn chấp sự Triệu Thiết Trụ đêm qua bị tập kích chết ở dược viên, Lý trưởng lão của Giới Luật Đường đã phong tỏa sơn môn.”'],
+            ['Nhân vật chính', 'Lòng ta chấn động, nhớ đêm qua trong mộng dường như thấy cả Thanh Vân Phong sụp đổ dưới huyết nguyệt, vội hỏi: “Hung thủ để lại manh mối gì?”'],
+            ['Lâm Tuyết', 'Lâm Tuyết nhìn quanh xác nhận không có ai, từ trong tay áo lấy ra nửa mảnh ngọc bội Tàn Nguyệt khắc ám văn huyết nguyệt nhét vào tay ta: “Thứ này tuyệt đối không được để Lý Thanh-Thanh Vân Tông nhìn thấy.”'],
+            ['Nhân vật chính', 'Ta nhận lấy ngọc bội Tàn Nguyệt ấm nhuận hơi lạnh, thầm ghi nhớ đây là tín vật Lâm Tuyết phó thác, gật đầu ước định cùng nàng âm thầm truy tra Huyết Nguyệt Giáo thâm nhập.'],
+            ['Lâm Tuyết', '“Canh ba ta đợi ngươi ở tầng hai Tàng Kinh Các. Phải rồi, có đệ tử đồn bậy rằng Thánh nữ Huyết Nguyệt Giáo đang ẩn trong tông môn, đừng tin mấy lời đồn đó.”'],
+            ['Nhân vật chính', 'Về chỗ ở ngoại môn, ta sắp xếp lại các trang cổ tịch tàn khuyết chép từ Tàng Kinh Các, phát hiện hoa văn ngọc bội Tàn Nguyệt giống hệt mật lệnh Huyết Nguyệt Giáo trăm năm trước.'],
+            ['Lâm Tuyết', 'Mõ canh ba vừa điểm, Lâm Tuyết đã thắp ngọn thanh đăng u ám ở tầng hai Tàng Kinh Các, trên án trải bản đồ bố phòng Thanh Vân Tông.<summary>Thẻ XiaoBaiX bản cũ: Lâm Tuyết và Nhân vật chính kết minh ở tầng hai Tàng Kinh Các truy tra nguyên nhân cái chết của Triệu Thiết Trụ.</summary>'],
+            ['Nhân vật chính', 'Ngoài cửa vọng lại tiếng thì thầm của đệ tử tuần sơn, dường như Lý Thanh trưởng lão sai người tới tra xét tiếng động lạ lúc nửa đêm ở Tàng Kinh Các, ta nhanh chóng thổi tắt thanh đăng nấp vào bóng tối giá sách.'],
+            ['Lâm Tuyết', 'Đầu ngón tay Lâm Tuyết ngưng tụ linh khí xóa vết trà trên án, khẽ nói: “Nhớ kỹ, chuyện chúng ta kết minh chỉ có hai ta biết, Lý trưởng lão tuyệt không hay.”']
         ];
 
         const mockChat = [];
@@ -202,7 +202,7 @@
             const beat = STORY_BEATS[i % STORY_BEATS.length];
             mockChat.push({
                 name: beat[0],
-                is_user: beat[0] === '主角',
+                is_user: beat[0] === 'Nhân vật chính',
                 is_system: false,
                 send_date: `2026-12-05T20:${String(i).padStart(2, '0')}:00`,
                 mes: `[F${i + 1}] ${beat[1]}`
@@ -223,12 +223,12 @@
         };
 
         const mockStContext = {
-            name1: '主角',
-            name2: '林雪',
+            name1: 'Nhân vật chính',
+            name2: 'Lâm Tuyết',
             characterId: 0,
             characters: [{
-                name: '林雪',
-                description: '青云宗外门剑修，表面清冷克制，暗中调查血月教渗透并持有残月玉佩。'
+                name: 'Lâm Tuyết',
+                description: 'Kiếm tu ngoại môn Thanh Vân Tông, bề ngoài lạnh lùng tự chế, âm thầm điều tra Huyết Nguyệt Giáo thâm nhập và giữ ngọc bội Tàn Nguyệt.'
             }],
             chat: mockChat,
             eventSource: mockEventSource,
@@ -246,7 +246,7 @@
             chatMetadata: {
                 xiaobaix: {
                     summaries: [
-                        { floor: 10, content: '林雪在藏经阁交付残月玉佩，赵铁柱已于药园身亡。' }
+                        { floor: 10, content: 'Lâm Tuyết giao ngọc bội Tàn Nguyệt ở Tàng Kinh Các, Triệu Thiết Trụ đã chết ở dược viên.' }
                     ]
                 }
             },
@@ -257,7 +257,7 @@
             async saveMetadata() {}
         };
 
-        // 内置 Mock OpenAI 兼容 API（拦截测试 URL，真实支持 /models 拉取、连通测试与结构化 JSON 编译响应）
+        // Mock API tương thích OpenAI tích hợp (chặn URL test, hỗ trợ thật việc kéo /models, kiểm tra kết nối và phản hồi biên soạn JSON có cấu trúc)
         async function mockFetch(url, init = {}) {
             const u = String(url);
             if (u.endsWith('/models')) {
@@ -289,50 +289,50 @@
                         })
                     };
                 }
-                // 结构化抽取响应
+                // Phản hồi trích xuất có cấu trúc
                 const changeset = {
                     batch_id: 'F0001-F0020',
-                    story_time: { start: '天历三年秋·戌时', end: '天历三年秋·三更' },
-                    locations: ['藏经阁', '青云峰后山'],
-                    episode_summary: '林雪在藏经阁将半枚残月玉佩交予主角并达成暗中同盟，追查外门执事赵铁柱遇袭身亡一案。',
-                    active_cast: ['主角', '林雪'],
+                    story_time: { start: 'Thiên Lịch năm ba, mùa thu · giờ Tuất', end: 'Thiên Lịch năm ba, mùa thu · canh ba' },
+                    locations: ['Tàng Kinh Các', 'hậu sơn Thanh Vân Phong'],
+                    episode_summary: 'Lâm Tuyết ở Tàng Kinh Các trao nửa mảnh ngọc bội Tàn Nguyệt cho Nhân vật chính và kết đồng minh bí mật, truy tra vụ ngoại môn chấp sự Triệu Thiết Trụ bị tập kích chết.',
+                    active_cast: ['Nhân vật chính', 'Lâm Tuyết'],
                     events: [
                         {
                             floor: 4,
                             reality: 'fact',
-                            actors: ['林雪', '主角'],
-                            witnesses: ['林雪', '主角'],
-                            summary: '林雪在[[藏经阁]]交出半枚[[残月玉佩]]并与主角秘密结盟',
+                            actors: ['Lâm Tuyết', 'Nhân vật chính'],
+                            witnesses: ['Lâm Tuyết', 'Nhân vật chính'],
+                            summary: 'Lâm Tuyết ở [[Tàng Kinh Các]] trao nửa mảnh [[ngọc bội Tàn Nguyệt]] và bí mật kết minh với Nhân vật chính',
                             importance: 5
                         },
                         {
                             floor: 3,
                             reality: 'dream',
-                            actors: ['主角'],
-                            witnesses: ['主角'],
-                            summary: '梦见青云峰在血月笼罩下崩塌',
+                            actors: ['Nhân vật chính'],
+                            witnesses: ['Nhân vật chính'],
+                            summary: 'Mơ thấy Thanh Vân Phong sụp đổ dưới huyết nguyệt bao phủ',
                             importance: 2
                         },
                         {
                             floor: 6,
                             reality: 'rumor',
-                            actors: ['林雪'],
-                            witnesses: ['林雪', '主角'],
-                            summary: '坊间流言称血月教圣女潜伏在青云宗内',
+                            actors: ['Lâm Tuyết'],
+                            witnesses: ['Lâm Tuyết', 'Nhân vật chính'],
+                            summary: 'Lời đồn nói Thánh nữ Huyết Nguyệt Giáo đang ẩn nấp trong Thanh Vân Tông',
                             importance: 2
                         }
                     ],
                     entity_ops: [
-                        { entity: '林雪', category: 'character', op: 'set_state', field: '所在位置', value: '[[藏经阁]]二层', floor: 8 },
-                        { entity: '林雪', category: 'character', op: 'set_relation', target: '主角', value: '秘密盟友（交付残月玉佩）', floor: 4 },
-                        { entity: '李青-青云宗', category: 'character', op: 'add_hearsay', from: '巡山弟子', value: '听说藏经阁深夜有异响', floor: 9 }
+                        { entity: 'Lâm Tuyết', category: 'character', op: 'set_state', field: 'Vị trí', value: 'tầng hai [[Tàng Kinh Các]]', floor: 8 },
+                        { entity: 'Lâm Tuyết', category: 'character', op: 'set_relation', target: 'Nhân vật chính', value: 'Đồng minh bí mật (đã giao ngọc bội Tàn Nguyệt)', floor: 4 },
+                        { entity: 'Lý Thanh-Thanh Vân Tông', category: 'character', op: 'add_hearsay', from: 'Đệ tử tuần sơn', value: 'Nghe nói Tàng Kinh Các nửa đêm có tiếng động lạ', floor: 9 }
                     ],
                     new_entities: [
-                        { name: '残月玉佩', category: 'item', aliases: ['半枚残玉'], summary: '刻有血月暗纹的半枚信物玉佩', first_floor: 4 },
-                        { name: '藏经阁', category: 'location', aliases: ['藏书楼'], summary: '青云宗存放秘籍的阁楼', first_floor: 1 }
+                        { name: 'ngọc bội Tàn Nguyệt', category: 'item', aliases: ['nửa mảnh ngọc tàn'], summary: 'Nửa mảnh ngọc bội tín vật khắc ám văn huyết nguyệt', first_floor: 4 },
+                        { name: 'Tàng Kinh Các', category: 'location', aliases: ['Tàng Thư Lâu'], summary: 'Lầu các cất giữ bí tịch của Thanh Vân Tông', first_floor: 1 }
                     ],
                     foreshadowing_ops: [
-                        { op: 'open', id: 'fs-001', text: '残月玉佩暗纹与百年前血月教密令的关系', floor: 7 }
+                        { op: 'open', id: 'fs-001', text: 'Mối liên hệ giữa ám văn ngọc bội Tàn Nguyệt và mật lệnh Huyết Nguyệt Giáo trăm năm trước', floor: 7 }
                     ],
                     conflicts: []
                 };
@@ -348,7 +348,7 @@
             return fetch(url, init);
         }
 
-        // 渲染聊天区预览
+        // Render xem trước vùng chat
         const chatEl = document.getElementById('pg-chat-list');
         chatEl.innerHTML = mockChat.slice(0, 10).map((m, i) => `
             <article class="pg-msg">
@@ -357,13 +357,13 @@
             </article>
         `).join('');
 
-        // 启动真实 ST-WikiCore 应用实例（不传容器覆写，实测自动挂载至 #qr--bar 与 #extensions_settings2）
+        // Khởi động instance ST-WikiCore thật (không truyền container ghi đè, thực tế tự gắn vào #qr--bar và #extensions_settings2)
         const app = await bootstrapWikiCoreApp({
             stContextOverride: mockStContext,
             fetchImpl: mockFetch
         });
 
-        // 预置一个带丰富人物/地点/锁定小节/秘密的初始提交，方便立即体验全 6 个页签
+        // Tạo sẵn một commit ban đầu có đủ nhân vật/địa điểm/mục bị khóa/bí mật, để trải nghiệm ngay cả 6 tab
         await app.settingsStore.update((d) => {
             d.api.profiles[0].baseUrl = 'https://mock-openai.local/v1';
             d.api.profiles[0].model = 'deepseek-chat';
@@ -371,19 +371,19 @@
         });
         await app.settingsStore.setApiKey('default-openai', 'sk-playground-demo-key');
 
-        // 预跑一次 1-10 楼编译，使知识库立刻有真实双链、别名与历史节点
+        // Chạy trước một lần biên soạn tầng 1-10, để kho tri thức có ngay liên kết đôi, biệt danh và nút lịch sử thật
         const initCommit = await app.vcs.initializeNewVault(app.getCharacterInfo());
         const baseFiles = await app.vcs.readTreeFiles(initCommit.tree);
-        const lx = parsePageMarkdown(baseFiles['wiki/characters/林雪.md']);
-        lx.frontmatter.aliases = ['雪儿', '林师姐'];
-        lx.sections.find((s) => s.heading === '秘密').content = '- 暗中持有血月教密令，尚未告知主角';
-        setSectionLocked(lx, '核心设定', true);
-        baseFiles['wiki/characters/林雪.md'] = serializePageMarkdown(lx);
-        baseFiles['wiki/characters/赵铁柱.md'] = [
-            '---', 'title: 赵铁柱', 'category: character', 'summary: 已故外门执事', 'status: dead',
+        const lx = parsePageMarkdown(baseFiles['wiki/characters/Lâm Tuyết.md']);
+        lx.frontmatter.aliases = ['Tuyết Nhi', 'Lâm sư tỷ'];
+        lx.sections.find((s) => s.heading === 'Bí mật').content = '- Âm thầm giữ mật lệnh Huyết Nguyệt Giáo, chưa nói với Nhân vật chính';
+        setSectionLocked(lx, 'Thiết lập cốt lõi', true);
+        baseFiles['wiki/characters/Lâm Tuyết.md'] = serializePageMarkdown(lx);
+        baseFiles['wiki/characters/Triệu Thiết Trụ.md'] = [
+            '---', 'title: Triệu Thiết Trụ', 'category: character', 'summary: Ngoại môn chấp sự đã mất', 'status: dead',
             'first_floor: 2', 'updated_through: 2', '---',
-            '## 当前状态\n- 已于药园遇袭身亡',
-            '## 核心设定\n- 青云宗外门执事'
+            '## Trạng thái hiện tại\n- Đã bị tập kích chết ở dược viên',
+            '## Thiết lập cốt lõi\n- Ngoại môn chấp sự Thanh Vân Tông'
         ].join('\n');
         await app.vcs.createCommit({
             vaultId: initCommit.vaultId,
@@ -392,7 +392,7 @@
             floorRange: [1, 2],
             compiledThrough: 2,
             source: 'manual-edit',
-            summary: '初始人物与死亡执事档案准备'
+            summary: 'Chuẩn bị hồ sơ nhân vật ban đầu và chấp sự đã chết'
         });
 
         await app.jobQueue.executeSingleBatch({
@@ -404,7 +404,7 @@
         await app.syncStatus();
 
         document.getElementById('pg-status-line').textContent =
-            '就绪 · 已加载单线程 wikicore.wasm 与 30 楼测试剧本（已编译至 F10）';
+            'Sẵn sàng · đã nạp wikicore.wasm đơn luồng và kịch bản test 30 tầng (đã biên soạn tới F10)';
 
         document.getElementById('pg-open-btn').addEventListener('click', () => app.workspace.open());
 
@@ -419,17 +419,17 @@
             const stopBtn = document.getElementById('mes_stop');
             stopBtn.hidden = false;
 
-            const userInput = document.getElementById('send_textarea')?.value?.trim() || '林雪，残月玉佩上的暗纹有什么发现？';
+            const userInput = document.getElementById('send_textarea')?.value?.trim() || 'Lâm Tuyết, ám văn trên ngọc bội Tàn Nguyệt có phát hiện gì không?';
             mockEventSource.emit('generation_started', 'normal', {}, false);
 
-            const copy = mockChat.concat([{ name: '主角', is_user: true, mes: userInput }]);
+            const copy = mockChat.concat([{ name: 'Nhân vật chính', is_user: true, mes: userInput }]);
             const res = await window.stWikiCoreGenerateInterceptor(copy, 32000, () => {}, 'normal');
             document.getElementById('pg-status-line').textContent =
-                `已拦截模拟发送：裁剪后保留 ${copy.length}/${mockChat.length + 1} 楼 · 注入 ${res.inspection?.totalInjectionTokens || 0} tok (${res.inspection?.elapsedMs?.toFixed(2)}ms)`;
+                `Đã chặn lần gửi mô phỏng: sau khi cắt giữ lại ${copy.length}/${mockChat.length + 1} tầng · tiêm ${res.inspection?.totalInjectionTokens || 0} tok (${res.inspection?.elapsedMs?.toFixed(2)}ms)`;
 
-            // 模拟主模型等待 1.8 秒后输出首字，再过 1.2 秒生成完成
+            // Mô phỏng model chính chờ 1,8 giây rồi ra ký tự đầu, thêm 1,2 giây nữa thì sinh xong
             simTimers.push(setTimeout(() => {
-                mockEventSource.emit('stream_token_received', '林雪');
+                mockEventSource.emit('stream_token_received', 'Lâm Tuyết');
             }, 1800));
             simTimers.push(setTimeout(() => {
                 stopBtn.hidden = true;
@@ -453,22 +453,22 @@
                 source: 'auto',
                 customChangeset: {
                     batch_id: 'F0011-F0015',
-                    story_time: { start: '天历三年秋·四更', end: '天历三年秋·黎明' },
-                    locations: ['藏经阁'],
-                    episode_summary: '疑似已死亡的赵铁柱再次现身，触发死人复活风控拦截。',
-                    active_cast: ['主角', '赵铁柱'],
+                    story_time: { start: 'Thiên Lịch năm ba, mùa thu · canh tư', end: 'Thiên Lịch năm ba, mùa thu · rạng sáng' },
+                    locations: ['Tàng Kinh Các'],
+                    episode_summary: 'Triệu Thiết Trụ — người được cho là đã chết — tái xuất, kích hoạt chặn kiểm soát rủi ro "người chết sống lại".',
+                    active_cast: ['Nhân vật chính', 'Triệu Thiết Trụ'],
                     events: [{
                         floor: 12,
                         reality: 'fact',
-                        actors: ['赵铁柱'],
-                        witnesses: ['主角'],
-                        summary: '赵铁柱现身藏经阁门前拔剑袭击主角',
+                        actors: ['Triệu Thiết Trụ'],
+                        witnesses: ['Nhân vật chính'],
+                        summary: 'Triệu Thiết Trụ hiện thân trước cửa Tàng Kinh Các rút kiếm tập kích Nhân vật chính',
                         importance: 5
                     }],
                     entity_ops: [],
                     new_entities: [],
                     foreshadowing_ops: [],
-                    conflicts: [{ entity: '赵铁柱', floor: 12, detail: '赵铁柱已在 F2 确认身亡，疑似易容冒充或记忆冲突' }]
+                    conflicts: [{ entity: 'Triệu Thiết Trụ', floor: 12, detail: 'Triệu Thiết Trụ đã được xác nhận tử vong ở F2, nghi dịch dung mạo danh hoặc xung đột ký ức' }]
                 }
             });
             app.workspace.open('review');
@@ -476,18 +476,18 @@
 
         document.getElementById('pg-switch-legacy').addEventListener('click', async () => {
             const hugeChat = Array.from({ length: 564 }, (_, i) => ({
-                name: i % 2 === 0 ? '主角' : '林雪',
+                name: i % 2 === 0 ? 'Nhân vật chính' : 'Lâm Tuyết',
                 is_user: i % 2 === 0,
                 is_system: false,
                 send_date: `2026-12-05T12:00:${String(i % 60).padStart(2, '0')}`,
-                mes: `第 ${i + 1} 楼存量历史对话：涉及「残月玉佩」与「青云宗」。`
+                mes: `Tầng ${i + 1} — hội thoại lịch sử có sẵn: liên quan "ngọc bội Tàn Nguyệt" và "Thanh Vân Tông".`
             }));
             mockStContext.chat = hugeChat;
             mockStContext.chatMetadata = {
                 xiaobaix: {
                     summaries: [
-                        { floor: 120, content: '第120楼总结：主角初入青云峰，结识林雪。' },
-                        { floor: 360, content: '第360楼总结：血月教密探潜入，药园执事赵铁柱身亡。' }
+                        { floor: 120, content: 'Tóm tắt tầng 120: Nhân vật chính lần đầu lên Thanh Vân Phong, quen biết Lâm Tuyết.' },
+                        { floor: 360, content: 'Tóm tắt tầng 360: mật thám Huyết Nguyệt Giáo lẻn vào, chấp sự dược viên Triệu Thiết Trụ tử vong.' }
                     ]
                 }
             };

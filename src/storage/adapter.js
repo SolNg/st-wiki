@@ -1,4 +1,4 @@
-// 多端存储适配器：优先 TauriTavern extension.store，标准网页端自动回退 IndexedDB，Node 测试环境提供内存后端
+// Bộ chuyển đổi lưu trữ đa nền tảng: ưu tiên extension.store của TauriTavern, bản web chuẩn tự lùi về IndexedDB, môi trường test Node dùng backend trong bộ nhớ
 
 export const TABLES = Object.freeze([
     'settings',
@@ -320,7 +320,7 @@ export async function createStorageAdapter(options = {}) {
                 return await new TauriTavernStorageAdapter(extStore).init();
             }
         } catch (err) {
-            console.warn('[ST-WikiCore] TauriTavern extension.store 探测失败，自动回退 IndexedDB:', err);
+            console.warn('[ST-WikiCore] Dò extension.store của TauriTavern thất bại, tự lùi về IndexedDB:', err);
         }
     }
 
@@ -328,7 +328,7 @@ export async function createStorageAdapter(options = {}) {
         try {
             return await new IndexedDBStorageAdapter(indexedDB).init();
         } catch (err) {
-            console.warn('[ST-WikiCore] IndexedDB 打开失败，回退内存存储:', err);
+            console.warn('[ST-WikiCore] Mở IndexedDB thất bại, lùi về lưu trữ trong bộ nhớ:', err);
         }
     }
 

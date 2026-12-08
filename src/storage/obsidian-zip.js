@@ -1,4 +1,4 @@
-// 标准 Obsidian Vault .zip 纯前端内存打包导出与导入 Diff 合并（零外部服务、物理剥离 secrets）
+// Đóng gói xuất .zip Obsidian Vault chuẩn hoàn toàn trong bộ nhớ ở frontend và hợp nhất Diff khi nhập (không dịch vụ ngoài, bóc vật lý secrets)
 
 import { zipSync, unzipSync, strToU8, strFromU8 } from '../../vendor/fflate.mjs';
 import { sha256HexSync } from './mini-vcs.js';
@@ -9,13 +9,13 @@ function buildAgentsGuide(vaultMeta = {}) {
         '',
         `> Vault ID: ${vaultMeta.vaultId || 'unknown'} | Commit: ${vaultMeta.commitId || 'HEAD'} | Compiled Through: F${vaultMeta.compiledThrough ?? 0}`,
         '',
-        '## 目录约定',
-        '- `raw/`：只读聊天楼层与外部原始资料溯源层，请勿随意改动已引用楼层编号。',
-        '- `wiki/_meta/`：世界观铁律（canon.md）、当前场景快照（state.md）、时间线与伏笔追踪。',
-        '- `wiki/{characters,locations,factions,items,lore,episodes,arcs}/`：实体与剧情词条，支持 `[[双向链接]]`。',
-        '- 在小节标题后加 `<!-- locked -->` 或在 Frontmatter 中添加 `locked: true` 可防止后台 AI 改写该内容。',
+        '## Quy ước thư mục',
+        '- `raw/`: tầng truy nguồn chỉ-đọc gồm các tầng chat và tư liệu gốc bên ngoài, đừng tùy tiện sửa số tầng đã được trích dẫn.',
+        '- `wiki/_meta/`: thiết luật thế giới quan (canon.md), ảnh chụp cảnh hiện tại (state.md), dòng thời gian và theo dõi phục bút.',
+        '- `wiki/{characters,locations,factions,items,lore,episodes,arcs}/`: mục từ thực thể và cốt truyện, hỗ trợ `[[liên kết hai chiều]]`.',
+        '- Thêm `<!-- locked -->` sau tiêu đề tiểu mục hoặc thêm `locked: true` trong Frontmatter để chặn AI chạy nền viết lại nội dung đó.',
         '',
-        '修改完成后重新打包为 `.zip` 并拖入 ST-WikiCore 工作台【待审与时光机 -> 导入 Obsidian (.zip)】即可自动比对合并。'
+        'Sửa xong thì đóng gói lại thành `.zip` rồi kéo vào bàn làm việc ST-WikiCore [Chờ duyệt & Cỗ máy thời gian -> Nhập Obsidian (.zip)] là tự đối chiếu và hợp nhất.'
     ].join('\n');
 }
 
@@ -31,11 +31,11 @@ function buildLogMarkdown(history = []) {
     return lines.join('\n');
 }
 
-// 导出当前 HEAD 为标准 Obsidian Vault .zip 并返回元信息（绝不触碰 secrets 表）
+// Xuất HEAD hiện tại thành .zip Obsidian Vault chuẩn và trả về thông tin meta (tuyệt không chạm vào bảng secrets)
 export async function exportObsidianZipWithMeta(vcs, vaultManager, { includeRaw = true, level = 3 } = {}) {
     const head = await vcs.getHeadCommit();
     if (!head) {
-        throw new Error('当前没有可导出的记忆库提交');
+        throw new Error('Hiện không có commit kho ký ức nào để xuất');
     }
     const files = await vcs.readTreeFiles(head.tree);
     const history = await vcs.getHistory(head.commitId, 60);
@@ -44,7 +44,7 @@ export async function exportObsidianZipWithMeta(vcs, vaultManager, { includeRaw 
     let wikiCount = 0;
     let rawCount = 0;
     for (const [relPath, text] of Object.entries(files)) {
-        // 严格只导出 raw/ 与 wiki/，物理杜绝配置或密钥渗入
+        // Chỉ xuất nghiêm ngặt raw/ và wiki/, chặn tận gốc cấu hình hoặc khóa bí mật lọt vào
         const isWiki = relPath.startsWith('wiki/');
         const isRaw = relPath.startsWith('raw/');
         if (!isWiki && !(includeRaw && isRaw)) continue;
@@ -73,10 +73,10 @@ export async function exportObsidianZipWithMeta(vcs, vaultManager, { includeRaw 
     }, null, 2));
 
     const packed = zipSync(zipEntries, { level });
-    // 拷贝为独立零偏移 Uint8Array，防止某些移动端 WebView 对共享 ArrayBuffer 视图读取异常
+    // Sao thành Uint8Array độc lập offset 0, tránh một số WebView di động đọc lỗi view trên ArrayBuffer dùng chung
     const bytes = packed instanceof Uint8Array ? packed.slice() : new Uint8Array(packed || 0);
     if (bytes.byteLength < 22 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-        throw new Error(`ZIP 打包产物异常（${bytes.byteLength} B）`);
+        throw new Error(`Sản phẩm đóng gói ZIP bất thường (${bytes.byteLength} B)`);
     }
 
     return {
@@ -91,7 +91,7 @@ export async function exportObsidianZipWithMeta(vcs, vaultManager, { includeRaw 
     };
 }
 
-// 兼容旧签名：导出当前 HEAD 为标准 Obsidian Vault .zip（绝不触碰 secrets 表）
+// Tương thích chữ ký cũ: xuất HEAD hiện tại thành .zip Obsidian Vault chuẩn (tuyệt không chạm vào bảng secrets)
 export async function exportObsidianZip(vcs, vaultManager, options = {}) {
     const res = await exportObsidianZipWithMeta(vcs, vaultManager, options);
     return res.bytes;
@@ -101,7 +101,7 @@ function unpackZipForImport(zipBytes) {
     const u8 = zipBytes instanceof Uint8Array ? zipBytes : new Uint8Array(zipBytes);
     const entries = unzipSync(u8);
 
-    // 自动剥离可能存在的一层顶层包装文件夹（例如 "角色-vault/wiki/..."）
+    // Tự bóc một lớp thư mục bọc ngoài cùng nếu có (vd. "nhanvat-vault/wiki/...")
     const rawPaths = Object.keys(entries).filter((p) => !p.endsWith('/') && !p.includes('__MACOSX/'));
     let stripPrefix = '';
     if (rawPaths.length > 0) {
@@ -128,7 +128,7 @@ function unpackZipForImport(zipBytes) {
             continue;
         }
         if (!rel.startsWith('wiki/') && !rel.startsWith('raw/')) {
-            continue; // 跳过 index.md / log.md / AGENTS.md / .obsidian 等非源树文件
+            continue; // Bỏ qua các file không thuộc cây nguồn như index.md / log.md / AGENTS.md / .obsidian
         }
         if (rel.includes('/.')) continue;
         incomingFiles[rel] = strFromU8(entries[p]);
@@ -140,7 +140,7 @@ function unpackZipForImport(zipBytes) {
     return { incomingFiles, incomingRawCount, incomingWikiCount, manifest, importMode };
 }
 
-// 导入前预演计算：识别是否「仅 Wiki 包」、默认自动保留当前 HEAD 的 raw/ 原文层，并返回精准 diff 供确认弹窗展示
+// Diễn tập tính toán trước khi nhập: nhận diện có phải "gói chỉ Wiki" không, mặc định tự giữ tầng nguyên văn raw/ của HEAD hiện tại, và trả về diff chính xác để hộp thoại xác nhận hiển thị
 export async function previewObsidianZipImport(zipBytes, vcs, { preserveExistingRaw = 'auto' } = {}) {
     const { incomingFiles, incomingRawCount, incomingWikiCount, manifest, importMode } = unpackZipForImport(zipBytes);
     const head = await vcs.getHeadCommit();
@@ -188,12 +188,12 @@ export async function previewObsidianZipImport(zipBytes, vcs, { preserveExisting
     };
 }
 
-// 解包 Obsidian .zip，识别新增/修改/删除文件（仅 Wiki 包默认自动保留 HEAD 现有 raw/ 原文），走 StagingVault 体检并生成 import Commit
+// Giải nén .zip Obsidian, nhận diện file thêm/sửa/xóa (gói chỉ Wiki mặc định tự giữ nguyên văn raw/ hiện có của HEAD), qua kiểm tra StagingVault rồi sinh import Commit
 export async function importObsidianZip(zipBytes, vcs, vaultManager, { preserveExistingRaw = 'auto' } = {}) {
     const preview = await previewObsidianZipImport(zipBytes, vcs, { preserveExistingRaw });
     const { head, finalFiles, diff, preservedRawCount, importMode } = preview;
 
-    // 影子库体检
+    // Kiểm tra kho bóng
     await vaultManager.init();
     const staging = vaultManager.createStagingVault();
     const rawHashes = {};
@@ -210,7 +210,7 @@ export async function importObsidianZip(zipBytes, vcs, vaultManager, { preserveE
         floorRange: head?.floorRange || [0, 0],
         compiledThrough: head?.compiledThrough || 0,
         source: 'import',
-        summary: `Obsidian ZIP 导入（+${diff.added.length} / ~${diff.modified.length} / -${diff.removed.length}${preservedRawCount ? `，保留原 raw ${preservedRawCount} 份` : ''}）`,
+        summary: `Nhập Obsidian ZIP (+${diff.added.length} / ~${diff.modified.length} / -${diff.removed.length}${preservedRawCount ? `, giữ ${preservedRawCount} file raw cũ` : ''})`,
         stagingVault: staging,
         activate: true
     });

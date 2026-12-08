@@ -1,23 +1,27 @@
-// 视角化精简视图渲染器：Token 估算、GM/POV 秘密隔离、非事实强标注与 <memory_archive> 组装
+// Bộ render góc nhìn tinh gọn: ước lượng Token, cách ly bí mật GM/POV, gắn nhãn mạnh cho phi sự thật và lắp khối <memory_archive>
 
 import { parsePageMarkdown, parseSectionBullets } from '../engine/markdown-ast.js';
 import { normalizePageId } from '../engine/vault-manager.js';
 
-// 快速准确的混合中英文 Token 估算器（无需在前端加载 tiktoken 大词表）
+// Bộ ước lượng Token nhanh và đủ chính xác cho văn bản trộn Hán/Việt/Anh (không cần nạp bảng từ lớn của tiktoken ở frontend)
 export function estimateTokens(text) {
     const s = String(text || '');
     if (!s) return 0;
     let cjk = 0;
     let other = 0;
+    let viMarked = 0;
     for (let i = 0; i < s.length; i++) {
         const code = s.charCodeAt(i);
         if ((code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf) || (code >= 0x3000 && code <= 0x303f)) {
             cjk++;
+        } else if ((code >= 0x00c0 && code <= 0x024f) || (code >= 0x1e00 && code <= 0x1eff) || (code >= 0x0300 && code <= 0x036f)) {
+            // Chữ Latin có dấu (tiếng Việt) thường bị tokenizer BPE tách vụn, tốn token hơn ASCII
+            viMarked++;
         } else {
             other++;
         }
     }
-    return Math.ceil(cjk * 0.72 + other * 0.28);
+    return Math.ceil(cjk * 0.72 + viMarked * 0.55 + other * 0.28);
 }
 
 export function truncateByTokens(text, maxTokens) {
@@ -36,13 +40,13 @@ export function truncateByTokens(text, maxTokens) {
     if (kept.length === 0) {
         return s.slice(0, Math.max(20, Math.floor(maxTokens * 1.3))) + '…';
     }
-    return kept.join('\n') + '\n…（已按预算截断）';
+    return kept.join('\n') + '\n… (đã cắt theo ngân sách)';
 }
 
 export function parseActiveCastFromState(stateMarkdown) {
     if (!stateMarkdown) return [];
     const parsed = parsePageMarkdown(stateMarkdown);
-    const castSec = parsed.sections.find((s) => s.heading.includes('在场'));
+    const castSec = parsed.sections.find((s) => s.heading.includes('在场') || s.heading.toLowerCase().includes('có mặt'));
     if (!castSec) return [];
     const names = [];
     const linkRe = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
@@ -61,9 +65,9 @@ export function parseActiveCastFromState(stateMarkdown) {
 }
 
 export const DEFAULT_TIER_BUDGETS = Object.freeze({
-    core: { label: '核心人物', tokenBudget: 3500, maxFacts: 15, foldFacts: 36 },
-    major: { label: '主要角色', tokenBudget: 1600, maxFacts: 8, foldFacts: 20 },
-    minor: { label: '次要配角', tokenBudget: 600, maxFacts: 4, foldFacts: 10 }
+    core: { label: 'Nhân vật cốt lõi', tokenBudget: 3500, maxFacts: 15, foldFacts: 36 },
+    major: { label: 'Nhân vật chủ yếu', tokenBudget: 1600, maxFacts: 8, foldFacts: 20 },
+    minor: { label: 'Vai phụ', tokenBudget: 600, maxFacts: 4, foldFacts: 10 }
 });
 
 export function resolveCharacterTierConfig(rawTier, characterTiers = null, fallbackMaxFacts = 8) {
@@ -81,12 +85,12 @@ export function resolveCharacterTierConfig(rawTier, characterTiers = null, fallb
     };
 }
 
-/** 剥离仅用于 Wiki 溯源的 cite:raw/... 后缀，减少主模型无效路径 Token 消耗。 */
+/** Bóc hậu tố cite:raw/... chỉ dùng để truy nguồn trong Wiki, giảm Token đường dẫn vô ích cho model chính. */
 export function stripCiteSuffix(bullet) {
     return String(bullet || '').replace(/\s+cite:\S+/g, '').trim();
 }
 
-/** 生成事实条目的跨页去重指纹（忽略 cite 后缀与空白差异），避免同时召回多位同行角色时把同一件事发两三遍。 */
+/** Sinh dấu vân tay khử trùng liên trang cho mục sự thật (bỏ qua hậu tố cite và khác biệt khoảng trắng), tránh khi cùng lúc gọi lại nhiều nhân vật đồng hành lại gửi một việc hai ba lần. */
 export function normalizeFactDedupKey(bullet) {
     const clean = stripCiteSuffix(bullet).replace(/\s+/g, '').trim();
     if (!clean) return '';
@@ -103,12 +107,64 @@ const QUERY_STOP_GRAMS = new Set([
     '还记', '得的', '的吗', '一下', '一场', '几次', '几场', '下过', '过的', '和我', '跟我', '一起'
 ]);
 
+// Hư từ / đại từ / trợ từ tiếng Việt: dùng làm ranh giới cắt cụm thực từ (tương đương FUNC_CHAR_RE của tiếng Trung)
+const VI_STOP_WORDS = new Set([
+    'tôi', 'ta', 'tao', 'mình', 'bạn', 'cậu', 'anh', 'em', 'chị', 'cô', 'chú', 'ông', 'bà', 'nó', 'họ', 'hắn', 'nàng', 'ngươi', 'chúng', 'người',
+    'các', 'những', 'mọi', 'này', 'kia', 'đó', 'ấy', 'đây', 'nọ', 'là', 'thì', 'mà', 'và', 'với', 'của', 'cho', 'có', 'không', 'chẳng', 'chưa',
+    'đã', 'đang', 'sẽ', 'được', 'bị', 'rồi', 'nữa', 'cũng', 'vẫn', 'còn', 'lại', 'ra', 'vào', 'lên', 'xuống', 'đi', 'đến', 'tới', 'từ', 'ở',
+    'trong', 'ngoài', 'trên', 'dưới', 'khi', 'lúc', 'nếu', 'vì', 'nên', 'nhưng', 'hay', 'hoặc', 'thế', 'sao', 'gì', 'nào', 'ai', 'đâu', 'bao',
+    'nhiêu', 'mấy', 'như', 'thật', 'rất', 'quá', 'lắm', 'hơn', 'nhất', 'một', 'cái', 'chiếc', 'việc', 'chuyện', 'điều', 'nhé', 'nhỉ', 'à', 'ạ',
+    'ơi', 'vậy', 'thôi', 'nói', 'hỏi', 'biết', 'nhớ', 'thấy', 'muốn', 'phải', 'cần', 'nhìn', 'nghe', 'bảo', 'đều', 'hết', 'chỉ', 'cả', 'sau',
+    'trước', 'rằng', 'để', 'bởi', 'tại', 'về', 'theo', 'qua', 'lần', 'nhau', 'tự', 'vừa', 'mới', 'luôn', 'từng', 'tất', 'đấy', 'kìa', 'chứ'
+]);
+
+// Ký tự Latin mở rộng đặc trưng tiếng Việt (có dấu / đ): dùng để nhận diện mệnh đề tiếng Việt
+const VI_MARK_RE = /[\u00c0-\u024f\u1e00-\u1eff]/;
+const CJK_RE = /[\u3400-\u9fff]/;
+
+// Tạo regex khớp nguyên từ cho tiếng Việt (\b của JS không nhận ký tự có dấu nên phải dùng lookaround \p{L})
+function viWordAlternation(words, flags = 'iu') {
+    const body = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|');
+    return new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, flags);
+}
+
 const RETROSPECTIVE_QUERY_RE = /几[次场回盘个项件段]|多少[次场回盘个项件]|分别|哪些|所有|全部|一共|历次|过往|曾经|以前.*都|记得.*吗|都[有是]什么|清单|盘点|汇总/;
+const RETROSPECTIVE_QUERY_VI_RE = viWordAlternation([
+    'mấy lần', 'mấy trận', 'mấy món', 'mấy việc', 'bao nhiêu lần', 'bao nhiêu', 'những gì', 'những ai', 'những lần', 'các lần',
+    'tất cả', 'toàn bộ', 'tổng cộng', 'đã từng', 'trước đây', 'trước kia', 'lần lượt', 'liệt kê', 'kể lại', 'tổng kết', 'điểm lại',
+    'còn nhớ', 'có nhớ', 'danh sách'
+]);
 
 const FOLLOWUP_CONTINUATION_RE = /约定|承诺|要求|条件|赌约|封存|暂存|留着|兑现|答应|赔|交换|回礼|规矩|提醒|补充|追问|结果|后来/;
+const FOLLOWUP_CONTINUATION_VI_RE = viWordAlternation([
+    'ước hẹn', 'hẹn', 'hứa', 'lời hứa', 'cam kết', 'yêu cầu', 'điều kiện', 'cá cược', 'đánh cược', 'niêm phong', 'cất giữ', 'giữ lại',
+    'thực hiện', 'đồng ý', 'nhận lời', 'đền', 'bồi thường', 'trao đổi', 'đáp lễ', 'quy tắc', 'quy củ', 'nhắc nhở', 'bổ sung', 'hỏi tiếp',
+    'kết quả', 'sau đó', 'về sau'
+]);
+
+function isFollowupContinuation(text) {
+    const s = String(text || '');
+    return FOLLOWUP_CONTINUATION_RE.test(s) || FOLLOWUP_CONTINUATION_VI_RE.test(s);
+}
 
 export function isRetrospectiveQuery(queryText) {
-    return RETROSPECTIVE_QUERY_RE.test(String(queryText || ''));
+    const s = String(queryText || '');
+    return RETROSPECTIVE_QUERY_RE.test(s) || RETROSPECTIVE_QUERY_VI_RE.test(s) || /nhớ[^.?!\n]{0,40}không/iu.test(s);
+}
+
+// So khớp thuật ngữ: chữ Hán khớp chuỗi con như cũ; thuật ngữ Latin/tiếng Việt khớp nguyên từ (tránh "an" khớp vào "thanh")
+function termMatches(textLower, term) {
+    if (!term) return false;
+    if (CJK_RE.test(term.term)) return textLower.includes(term.term);
+    if (!term.re) {
+        const esc = term.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        term.re = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'u');
+    }
+    return term.re.test(textLower);
+}
+
+function lowerForMatch(text) {
+    return String(text || '').normalize('NFC').toLowerCase();
 }
 
 function extractFloorNumFromBullet(bullet) {
@@ -116,24 +172,67 @@ function extractFloorNumFromBullet(bullet) {
     return m ? Number(m[1]) : 0;
 }
 
-// 白话语法胶水字：含此类字的滑窗 n-gram（如“的是什么”“和我下过”“问小爱”）属于句法连接碎片，不应被当作实词短语给高权
+// Chữ "keo dính" ngữ pháp bạch thoại: n-gram trượt chứa các chữ này (vd. "的是什么" "和我下过" "问小爱") là mảnh nối cú pháp, không nên coi là cụm thực từ để cho trọng số cao
 const FUNC_CHAR_RE = /[的了着过吗呢吧啊呀么是在有和跟把被让给这那我你他她它都还也就又才只很太几多什哪怎别]/;
 
 function extractWeightedTerms(text, { maxTerms = 240, excludeTerms = null } = {}) {
     const raw = String(text || '').trim();
     if (!raw) return [];
     const seen = new Map();
-    // 按标点拆分子句；含疑问/回溯词的焦点子句权重更高，避免前面场景铺垫冲淡后面真正的问题
-    const clauses = raw.split(/[，,。！？!?；;\n]+/).map((s) => s.trim()).filter(Boolean);
+    // Tách mệnh đề theo dấu câu; mệnh đề tiêu điểm chứa từ nghi vấn/hồi cố có trọng số cao hơn, tránh phần dẫn dắt cảnh phía trước làm loãng câu hỏi thực sự phía sau
+    const clauses = raw.normalize('NFC').split(/[，,。！？!?；;\n]+|\.(?=\s|$)/).map((s) => s.trim()).filter(Boolean);
     const questionClauseRe = /[吗呢么？?]|几[次场回盘个项]|多少|分别|哪些|什么|记得|约定|曾经|以前|怎么/;
+    const questionClauseViRe = viWordAlternation([
+        'không', 'chưa', 'chăng', 'sao', 'gì', 'nào', 'đâu', 'bao nhiêu', 'mấy', 'nhớ', 'ước hẹn', 'hứa', 'đã từng', 'trước đây', 'thế nào', 'ra sao'
+    ]);
+    const excludeLower = excludeTerms && excludeTerms.size > 0
+        ? new Set(Array.from(excludeTerms).map((x) => lowerForMatch(x)))
+        : null;
 
     for (let ci = clauses.length - 1; ci >= 0; ci--) {
         const clause = clauses[ci];
-        const isFocusClause = questionClauseRe.test(clause) || ci === clauses.length - 1;
+        const isFocusClause = questionClauseRe.test(clause) || questionClauseViRe.test(clause) || ci === clauses.length - 1;
         const clauseWeight = isFocusClause ? 1.45 : 0.8;
-        // 先按白话功能字切分出纯实词片段，彻底消除“的是什么 / 分别都是 / 看着忙碌”等跨词垃圾短语
+
+        // Nhánh tiếng Việt: cắt theo âm tiết, dùng hư từ làm ranh giới, sinh n-gram 1–4 âm tiết (len = số âm tiết)
+        if (VI_MARK_RE.test(clause)) {
+            const syllables = (lowerForMatch(clause).match(/[\p{L}\p{N}]+/gu) || []).filter((w) => !CJK_RE.test(w));
+            const runs = [];
+            let cur = [];
+            for (const w of syllables) {
+                if (VI_STOP_WORDS.has(w)) {
+                    if (cur.length) runs.push(cur);
+                    cur = [];
+                } else {
+                    cur.push(w);
+                }
+            }
+            if (cur.length) runs.push(cur);
+            for (const run of runs) {
+                for (let n = Math.min(4, run.length); n >= 1; n--) {
+                    for (let i = 0; i + n <= run.length; i++) {
+                        const g = run.slice(i, i + n).join(' ');
+                        if (n === 1 && g.length < 3) continue;
+                        if (excludeLower?.has(g)) continue;
+                        const prev = seen.get(g);
+                        if (!prev) {
+                            seen.set(g, { term: g, len: n, isPhrase: n >= 2, clauseWeight, lenMul: n >= 4 ? 2.8 : (n === 3 ? 1.8 : (n === 2 ? 1.0 : 0.6)) });
+                        } else if (clauseWeight > prev.clauseWeight) {
+                            prev.clauseWeight = clauseWeight;
+                        }
+                        if (seen.size >= maxTerms) break;
+                    }
+                    if (seen.size >= maxTerms) break;
+                }
+                if (seen.size >= maxTerms) break;
+            }
+            if (seen.size >= maxTerms) break;
+            // Mệnh đề trộn chữ Hán vẫn chạy tiếp nhánh tiếng Trung bên dưới cho phần chữ Hán
+            if (!CJK_RE.test(clause)) continue;
+        }
+        // Trước tiên cắt theo chữ chức năng bạch thoại để lấy đoạn thực từ thuần, loại triệt để cụm rác vắt ngang từ kiểu "的是什么 / 分别都是 / 看着忙碌"
         const contentRuns = clause
-            .replace(/[^\u4e00-\u9fa5a-zA-Z0-9]+/g, ' ')
+            .replace(VI_MARK_RE.test(clause) ? /[^\u4e00-\u9fa5]+/g : /[^\u4e00-\u9fa5a-zA-Z0-9]+/g, ' ')
             .split(/\s+/)
             .flatMap((seg) => seg.split(FUNC_CHAR_RE))
             .map((s) => s.trim())
@@ -168,11 +267,11 @@ function extractWeightedTerms(text, { maxTerms = 240, excludeTerms = null } = {}
         }
         if (seen.size >= maxTerms) break;
     }
-    // 严格按词长降序排列（4-gram -> 3-gram -> 2-gram），保证后续最长短语匹配优先去重
+    // Sắp nghiêm ngặt theo độ dài từ giảm dần (4-gram -> 3-gram -> 2-gram), bảo đảm khớp cụm dài nhất được ưu tiên khi khử trùng về sau
     return Array.from(seen.values()).sort((a, b) => (b.len - a.len) || (b.clauseWeight - a.clauseWeight));
 }
 
-// 事实级相关性挑选：支持「主页面已知事实 + 归档页历史事实」联合挑选 + 跨页去重 + 语料内 IDF 打分 + 盘点扩容 + 相邻楼层配对补齐。
+// Chọn lọc độ liên quan ở cấp sự thật: hỗ trợ chọn chung "sự thật đã biết trang chính + sự thật lịch sử trang lưu trữ" + khử trùng liên trang + chấm IDF trong kho ngữ liệu + mở rộng khi kiểm kê + bù cặp tầng liền kề.
 export function selectFactsForInjection(bullets, {
     maxFacts = 8,
     userQuery = '',
@@ -198,8 +297,8 @@ export function selectFactsForInjection(bullets, {
     const selfSet = normSet(selfNames);
     const otherNames = Array.from(normSet(focusNames)).filter((n) => !selfSet.has(n));
 
-    // 将用户本轮直接输入与辅上下文分离，防止上一楼长文冲散当前提问关键词
-    // 排除自身正名/别名，避免当前角色页高频自指稀释真正的话题关键词
+    // Tách lời nhập trực tiếp lượt này của người dùng khỏi ngữ cảnh phụ, tránh văn dài của tầng trước làm loãng từ khóa của câu hỏi hiện tại
+    // Loại trừ tên chính/biệt danh của chính mình, tránh việc trang nhân vật hiện tại tự nhắc tên mình tần suất cao làm loãng từ khóa chủ đề thực sự
     const primaryQuery = String(userQuery || factQuery || '').trim();
     const contextOnlyQuery = userQuery && factQuery && factQuery !== userQuery
         ? String(factQuery).slice(0, 400)
@@ -212,15 +311,16 @@ export function selectFactsForInjection(bullets, {
         : [];
     const retrospective = Boolean(allowRetrospectiveExpand && primaryTerms.length > 0 && isRetrospectiveQuery(primaryQuery));
 
-    // 在当前角色的全部事实池上实时计算 IDF，并过滤掉在事实池中 df=0 的伪滑窗组合
+    // Tính IDF thời gian thực trên toàn bộ kho sự thật của nhân vật hiện tại, đồng thời lọc bỏ các tổ hợp trượt giả có df=0 trong kho sự thật
     const allPool = [...arcList, ...mainList];
+    const allPoolLower = allPool.map((x) => lowerForMatch(x));
     const totalDocs = Math.max(1, allPool.length);
     const dfMap = new Map();
     const activePrimaryTerms = [];
     for (const t of primaryTerms) {
         let df = 0;
         for (let i = 0; i < allPool.length; i++) {
-            if (allPool[i].includes(t.term)) df++;
+            if (termMatches(allPoolLower[i], t)) df++;
         }
         if (df > 0) {
             dfMap.set(t.term, df);
@@ -231,7 +331,7 @@ export function selectFactsForInjection(bullets, {
     for (const t of contextTerms) {
         let df = 0;
         for (let i = 0; i < allPool.length; i++) {
-            if (allPool[i].includes(t.term)) df++;
+            if (termMatches(allPoolLower[i], t)) df++;
         }
         if (df > 0) {
             dfMap.set(t.term, df);
@@ -242,7 +342,7 @@ export function selectFactsForInjection(bullets, {
     const computeIdf = (term) => {
         const df = dfMap.get(term) || 0;
         if (df === 0) return 0;
-        // 超过 55% 事实都出现的泛词降为近 0 权重；平滑 df 防止 df=1 偶发杂词虚高盖过 df=20 的核心主题词
+        // Từ chung xuất hiện ở hơn 55% sự thật bị hạ trọng số về gần 0; làm trơn df để tránh tạp từ ngẫu nhiên df=1 bị thổi phồng át cả từ chủ đề cốt lõi df=20
         if (totalDocs >= 10 && df / totalDocs > 0.55) return 0.12;
         return Math.log((totalDocs + 12) / (df + 6)) + 0.85;
     };
@@ -250,6 +350,7 @@ export function selectFactsForInjection(bullets, {
     const scoreBullet = (b, idx, total, isArchive) => {
         const s = String(b || '');
         const clean = stripCiteSuffix(s);
+        const cleanLower = lowerForMatch(clean);
         const recency = total > 0 ? (idx / total) : 0;
         const selfHit = selfSet.size > 0 && Array.from(selfSet).some((n) => clean.includes(n));
         let otherHits = 0;
@@ -257,17 +358,17 @@ export function selectFactsForInjection(bullets, {
             if (clean.includes(n)) otherHits++;
         }
 
-        // 计算主查询与辅助上下文的 IDF 加权主题分（多字短语与疑问子句优先，不被粗暴封顶）
+        // Tính điểm chủ đề có trọng số IDF cho truy vấn chính và ngữ cảnh phụ (ưu tiên cụm nhiều chữ và mệnh đề nghi vấn, không bị chặn trần thô bạo)
         let primaryTopicScore = 0;
         let primaryHitCount = 0;
         let primaryPhraseHits = 0;
         const matchedPrimary = [];
         for (const t of activePrimaryTerms) {
-            if (!clean.includes(t.term)) continue;
-            // 若命中了更长短语，避免其内部子 2-gram 重复叠加虚高分
-            if (matchedPrimary.some((longer) => longer.includes(t.term))) continue;
+            if (!termMatches(cleanLower, t)) continue;
+            // Nếu đã khớp cụm dài hơn, tránh các 2-gram con bên trong cộng dồn lặp gây điểm ảo
+            if (matchedPrimary.some((longer) => termMatches(longer, t))) continue;
             const idf = computeIdf(t.term);
-            const lenMul = t.len >= 4 ? 2.8 : (t.len === 3 ? 1.8 : 1.0);
+            const lenMul = t.lenMul ?? (t.len >= 4 ? 2.8 : (t.len === 3 ? 1.8 : 1.0));
             primaryTopicScore += idf * lenMul * (t.clauseWeight || 1);
             primaryHitCount += 1;
             if (t.isPhrase) primaryPhraseHits += 1;
@@ -276,15 +377,15 @@ export function selectFactsForInjection(bullets, {
 
         let contextTopicScore = 0;
         for (const t of activeContextTerms) {
-            if (!clean.includes(t.term)) continue;
+            if (!termMatches(cleanLower, t)) continue;
             const idf = computeIdf(t.term);
             contextTopicScore += idf * (t.isPhrase ? 0.45 : 0.25);
         }
-        // 当用户本轮输入本身已经给出明确主题词时，强压上一楼残留上下文的权重，避免上一幕离场剧情抢占当前提问名额
+        // Khi bản thân lời nhập lượt này đã có từ chủ đề rõ ràng, ép mạnh trọng số ngữ cảnh còn sót của tầng trước, tránh cốt truyện đã rời cảnh của màn trước chiếm suất của câu hỏi hiện tại
         contextTopicScore = Math.min(primaryTopicScore > 0 ? 0.5 : 2.5, contextTopicScore);
 
-        // 真正的双人同框作为适度辅助加分，不再碾压用户本轮明确提出的话题关键词
-        // 注意：中文摘要常以代词“她/他”或简称指代本页主角，因此不因未出现完整正名而倒扣分
+        // Hai người thật sự cùng khung hình chỉ là điểm cộng phụ vừa phải, không còn đè bẹp từ khóa chủ đề người dùng nêu rõ trong lượt này
+        // Lưu ý: tóm tắt thường dùng đại từ "cô ấy/anh ấy" (她/他) hoặc tên gọi tắt để chỉ nhân vật chính của trang, nên không trừ điểm chỉ vì không có tên chính đầy đủ
         const coOccurrence = (selfHit && otherHits >= 1) || otherHits >= 2;
         const recencyWeight = primaryTopicScore > 0 ? (retrospective ? 0.15 : 0.45) : 1.0;
         let score = isArchive ? 0 : recency * recencyWeight;
@@ -311,7 +412,7 @@ export function selectFactsForInjection(bullets, {
     const mainScored = mainList.map((b, idx) => scoreBullet(b, idx, mainList.length, false));
     const arcScored = arcList.map((b, idx) => scoreBullet(b, idx, arcList.length, true));
 
-    // 盘点/历史回溯查询自适应扩容：高相关条目多于常规上限时动态释放更多名额
+    // Mở rộng tự thích ứng cho truy vấn kiểm kê/hồi cố lịch sử: khi số mục liên quan cao nhiều hơn giới hạn thường thì giải phóng thêm suất động
     const strongHitThreshold = 2.6;
     const strongHitsCount = mainScored.filter((x) => x.primaryTopicScore >= strongHitThreshold).length
         + arcScored.filter((x) => x.primaryTopicScore >= strongHitThreshold).length;
@@ -319,7 +420,7 @@ export function selectFactsForInjection(bullets, {
         ? Math.min(24, Math.max(maxFacts * 2, Math.min(strongHitsCount + 2, 22)))
         : maxFacts;
 
-    // 1. 从归档页捞取高相关古早事实（必须明确命中本轮关键词，避免平时塞进无关旧账）
+    // 1. Vớt các sự thật xa xưa liên quan cao từ trang lưu trữ (bắt buộc khớp rõ từ khóa lượt này, tránh bình thường nhét sổ cũ không liên quan vào)
     const maxArchiveRecall = Math.max(1, Math.min(retrospective ? 6 : 3, Math.floor(effectiveMaxFacts * 0.4)));
     const arcPicked = arcScored.length > 0 && primaryTerms.length > 0
         ? arcScored
@@ -338,21 +439,21 @@ export function selectFactsForInjection(bullets, {
     }
 
     const mainBudget = Math.max(1, effectiveMaxFacts - arcPicked.length);
-    // 平时保底留 2 条最新事实；盘点/回溯查询时只保底 1 条最新状态，把名额集中留给历史命中
+    // Bình thường giữ chốt 2 sự thật mới nhất; khi truy vấn kiểm kê/hồi cố chỉ giữ chốt 1 trạng thái mới nhất, dồn suất cho các mục lịch sử khớp
     const recentReserve = Math.min(retrospective ? 1 : 2, mainBudget, mainScored.length);
     const reservedSet = new Set();
     for (let i = mainScored.length - recentReserve; i < mainScored.length; i++) {
         if (i >= 0) reservedSet.add(i);
     }
 
-    // 相邻楼层配对补齐：仅当上一条确实命中多字实词短语且下一条楼层紧邻（<=3）并包含约定/兑现/结果承接词时才补齐，避免拉入无关插曲
+    // Bù cặp tầng liền kề: chỉ khi mục trước thật sự khớp cụm thực từ nhiều chữ, mục sau ở tầng sát kề (<=3) và chứa từ nối ước hẹn/thực hiện/kết quả thì mới bù, tránh kéo theo tình tiết xen ngang không liên quan
     if (activePrimaryTerms.length > 0) {
         for (let i = 0; i < mainScored.length - 1; i++) {
             const cur = mainScored[i];
             if (cur.primaryTopicScore < strongHitThreshold || cur.primaryPhraseHits <= 0) continue;
             const next = mainScored[i + 1];
             const floorGap = (cur.floor > 0 && next.floor > 0) ? (next.floor - cur.floor) : 1;
-            if (floorGap >= 0 && floorGap <= 3 && FOLLOWUP_CONTINUATION_RE.test(next.b) && next.primaryTopicScore > 0) {
+            if (floorGap >= 0 && floorGap <= 3 && isFollowupContinuation(next.b) && next.primaryTopicScore > 0) {
                 next.score = Math.max(next.score, cur.score * 0.9);
             }
         }
@@ -399,54 +500,54 @@ export function renderPageForInjection(markdown, {
     if (isChar && archiveMarkdown) {
         try {
             const arcPage = parsePageMarkdown(archiveMarkdown);
-            const arcSec = arcPage.sections.find((s) => s.heading === '归档事实') || arcPage.sections[0];
+            const arcSec = arcPage.sections.find((s) => s.heading === 'Sự thật lưu trữ') || arcPage.sections[0];
             if (arcSec) archiveBullets = parseSectionBullets(arcSec.content || '');
-        } catch { /* 归档页解析失败不影响主页面 */ }
+        } catch { /* Trang lưu trữ phân tích lỗi không ảnh hưởng trang chính */ }
     }
 
-    const headerBits = [`### ${fm.title || '未命名词条'}`];
+    const headerBits = [`### ${fm.title || 'Mục từ chưa đặt tên'}`];
     const metaBadges = [];
-    if (fm.category) metaBadges.push(`分类:${fm.category}`);
-    if (tierCfg) metaBadges.push(`重要度:${tierCfg.label}`);
-    if (fm.status) metaBadges.push(`状态:${fm.status}`);
-    if (fm.aliases?.length) metaBadges.push(`别名:${fm.aliases.join('/')}`);
+    if (fm.category) metaBadges.push(`Phân loại:${fm.category}`);
+    if (tierCfg) metaBadges.push(`Mức quan trọng:${tierCfg.label}`);
+    if (fm.status) metaBadges.push(`Trạng thái:${fm.status}`);
+    if (fm.aliases?.length) metaBadges.push(`Biệt danh:${fm.aliases.join('/')}`);
     if (metaBadges.length) headerBits.push(`[${metaBadges.join(' | ')}]`);
 
     const outLines = [headerBits.join(' ')];
     if (fm.summary) {
-        outLines.push(`> 摘要：${fm.summary}`);
+        outLines.push(`> Tóm tắt: ${fm.summary}`);
     }
 
     for (const sec of parsed.sections) {
         const body = (sec.content || '').trim();
         if (!body) continue;
 
-        // 秘密小节严格遵循 GM 伏笔模式 / 严格 POV 模式
-        if (sec.heading === '秘密') {
+        // Tiểu mục bí mật tuân thủ nghiêm ngặt chế độ phục bút GM / chế độ POV nghiêm ngặt
+        if (sec.heading === 'Bí mật') {
             if (secretMode === 'pov') {
-                continue; // 严格 POV 模式物理剥离
+                continue; // Chế độ POV nghiêm ngặt: bóc bỏ vật lý
             }
-            outLines.push(`#### 秘密`);
-            outLines.push('[叙事层机密：角色本人尚不知情，严禁在台词或心理中直接说破]');
+            outLines.push(`#### Bí mật`);
+            outLines.push('[Cơ mật tầng tự sự: bản thân nhân vật chưa biết, tuyệt đối không được nói toạc ra trong lời thoại hay tâm lý]');
             outLines.push(stripCiteSuffix(body));
             continue;
         }
 
-        // 严格 POV 模式下，非在场角色的私人认知边界不暴露
-        if (secretMode === 'pov' && !isPresentInScene && sec.heading === '认知边界') {
+        // Ở chế độ POV nghiêm ngặt, ranh giới nhận thức riêng tư của nhân vật không có mặt sẽ không được lộ ra
+        if (secretMode === 'pov' && !isPresentInScene && sec.heading === 'Ranh giới nhận thức') {
             continue;
         }
 
-        // 非事实记录强标注
-        if (sec.heading === '非事实记录') {
-            outLines.push(`#### 非事实记录`);
-            outLines.push('[非客观事实：梦境/臆想/谎言/传言，严禁当作真实发生过的事件引用]');
+        // Gắn nhãn mạnh cho ghi chép phi sự thật
+        if (sec.heading === 'Ghi chép phi sự thật') {
+            outLines.push(`#### Ghi chép phi sự thật`);
+            outLines.push('[Không phải sự thật khách quan: giấc mơ/tưởng tượng/lời nói dối/tin đồn, tuyệt đối không trích dẫn như sự kiện có thật]');
             outLines.push(stripCiteSuffix(body));
             continue;
         }
 
-        // 已知事实按该角色级别上限做「IDF 相关性优先 + 盘点自适应扩容 + 邻楼配对补齐 + 归档古早精准捞取 + 跨页去重 + 最近保底」挑选
-        if (isChar && sec.heading === '已知事实' && effectiveMaxFacts > 0) {
+        // Sự thật đã biết được chọn theo giới hạn cấp bậc của nhân vật: "ưu tiên độ liên quan IDF + mở rộng tự thích ứng khi kiểm kê + bù cặp tầng kề + vớt chính xác mục xa xưa trong lưu trữ + khử trùng liên trang + chốt giữ mục mới nhất"
+        if (isChar && sec.heading === 'Sự thật đã biết' && effectiveMaxFacts > 0) {
             const bullets = parseSectionBullets(body);
             const sliced = selectFactsForInjection(bullets, {
                 maxFacts: effectiveMaxFacts,
@@ -459,9 +560,9 @@ export function renderPageForInjection(markdown, {
             });
             if (sliced.length > 0) {
                 const totalPool = bullets.length + archiveBullets.length;
-                outLines.push(`#### 已知事实`);
+                outLines.push(`#### Sự thật đã biết`);
                 if (totalPool > sliced.length) {
-                    outLines.push(`（全历史共 ${totalPool} 条${archiveBullets.length ? `，含归档 ${archiveBullets.length} 条` : ''}，已按相关性精选 ${sliced.length} 条）`);
+                    outLines.push(`(toàn bộ lịch sử có ${totalPool} mục${archiveBullets.length ? `, gồm ${archiveBullets.length} mục lưu trữ` : ''}; đã chọn lọc theo độ liên quan ${sliced.length} mục)`);
                 }
                 for (const b of sliced) {
                     outLines.push(`- ${stripCiteSuffix(b)}`);
@@ -474,8 +575,8 @@ export function renderPageForInjection(markdown, {
             continue;
         }
 
-        if (isChar && sec.heading === '未兑现约定') {
-            outLines.push(`#### 未兑现约定（尚未兑现的承诺与小约定）`);
+        if (isChar && sec.heading === 'Ước hẹn chưa thực hiện') {
+            outLines.push(`#### Ước hẹn chưa thực hiện (lời hứa và ước hẹn nhỏ chưa thực hiện)`);
             outLines.push(body);
             continue;
         }
@@ -485,7 +586,7 @@ export function renderPageForInjection(markdown, {
     }
 
     let rendered = outLines.join('\n').trim();
-    // 人物页严格套用对应重要度级别的专属单页 Token 预算（点名回溯查询时按调用方弹性上调）
+    // Trang nhân vật áp nghiêm ngặt ngân sách Token đơn trang riêng của cấp quan trọng tương ứng (khi truy vấn hồi cố có gọi tên thì bên gọi được nới linh hoạt)
     if (effectiveTokenBudget > 0 && estimateTokens(rendered) > effectiveTokenBudget) {
         rendered = truncateByTokens(rendered, effectiveTokenBudget);
     }
@@ -503,13 +604,13 @@ export function assembleInjectionBlocks({
     const tag = String(injectionSettings?.wrapperTag || 'memory_archive').replace(/[^a-zA-Z0-9_-]/g, '') || 'memory_archive';
     const instruction = String(injectionSettings?.wrapperInstruction || '').trim();
 
-    // 1. 常驻稳定块（canon + state，置于前部最大化 Prompt Cache 命中）
+    // 1. Khối thường trú ổn định (canon + state, đặt ở đầu để tối đa tỉ lệ trúng Prompt Cache)
     const pinnedParts = [];
     if (canonMarkdown.trim()) {
-        pinnedParts.push('## [常驻设定 · Canon]\n' + canonMarkdown.replace(/^---[\s\S]*?---\s*/, '').trim());
+        pinnedParts.push('## [Thiết lập thường trú · Canon]\n' + canonMarkdown.replace(/^---[\s\S]*?---\s*/, '').trim());
     }
     if (stateMarkdown.trim()) {
-        pinnedParts.push('## [当前场景快照 · State]\n' + stateMarkdown.replace(/^---[\s\S]*?---\s*/, '').trim());
+        pinnedParts.push('## [Ảnh chụp cảnh hiện tại · State]\n' + stateMarkdown.replace(/^---[\s\S]*?---\s*/, '').trim());
     }
     const pinnedRaw = pinnedParts.join('\n\n');
     const pinnedText = pinnedRaw
@@ -517,7 +618,7 @@ export function assembleInjectionBlocks({
         : '';
     const pinnedTokens = estimateTokens(pinnedText);
 
-    // 2. 动态召回块（按预算截断）
+    // 2. Khối gọi lại động (cắt theo ngân sách)
     const includedEntries = [];
     let usedRecallTokens = estimateTokens(instruction) + 24;
     const recallBodyParts = [];
@@ -544,7 +645,7 @@ export function assembleInjectionBlocks({
     const recallText = recallBodyParts.length > 0
         ? [
             `<${tag}>`,
-            instruction ? `[档案使用纪律] ${instruction}` : '',
+            instruction ? `[Kỷ luật sử dụng hồ sơ] ${instruction}` : '',
             recallBodyParts.join('\n\n'),
             `</${tag}>`
         ].filter(Boolean).join('\n')

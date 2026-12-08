@@ -1,4 +1,4 @@
-// 页签 3：API 连接与模型配置（OpenAI 兼容直连、/models 一键拉取与搜索过滤、连通测试、多 Profile、任务绑定与 CORS 代理）
+// Tab 3: kết nối API và cấu hình model (kết nối trực tiếp tương thích OpenAI, một chạm kéo /models kèm tìm kiếm lọc, kiểm tra kết nối, nhiều Profile, gắn theo tác vụ và proxy CORS)
 
 import { generateId } from '../storage/mini-vcs.js';
 import { fetchModels, testConnection } from '../write-path/api-client.js';
@@ -33,27 +33,27 @@ export function createApiTab(app) {
 
         container.innerHTML = '';
 
-        // 1. 连接模式切换
+        // 1. Chuyển chế độ kết nối
         const modeSec = document.createElement('section');
         modeSec.className = 'wc-section';
         modeSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">副模型连接方式</h3>
+                <h3 class="wc-section-title">Cách kết nối model phụ</h3>
             </div>
-            <div class="wc-segmented" role="group" aria-label="API 连接模式">
-                <button type="button" class="wc-seg-btn" data-cmode="direct" aria-pressed="${settings.api.connectionMode === 'direct'}">自定义 OpenAI 兼容直连</button>
-                <button type="button" class="wc-seg-btn" data-cmode="st_profile" aria-pressed="${settings.api.connectionMode === 'st_profile'}">复用酒馆 Connection Profile</button>
-                <button type="button" class="wc-seg-btn" data-cmode="st_main" aria-pressed="${settings.api.connectionMode === 'st_main'}">复用酒馆当前主 API</button>
+            <div class="wc-segmented" role="group" aria-label="Chế độ kết nối API">
+                <button type="button" class="wc-seg-btn" data-cmode="direct" aria-pressed="${settings.api.connectionMode === 'direct'}">Kết nối trực tiếp tương thích OpenAI tự định nghĩa</button>
+                <button type="button" class="wc-seg-btn" data-cmode="st_profile" aria-pressed="${settings.api.connectionMode === 'st_profile'}">Tái dùng Connection Profile của Tavern</button>
+                <button type="button" class="wc-seg-btn" data-cmode="st_main" aria-pressed="${settings.api.connectionMode === 'st_main'}">Tái dùng API chính hiện tại của Tavern</button>
             </div>
             ${settings.api.connectionMode === 'st_profile' ? `
                 <label class="wc-field">
-                    <span class="wc-label">酒馆 Connection Profile ID</span>
-                    <input class="wc-input" id="wc-st-profile-id" value="${esc(settings.api.stProfileId || '')}" placeholder="输入 SillyTavern Connection Manager Profile 名称或 ID" />
+                    <span class="wc-label">ID Connection Profile của Tavern</span>
+                    <input class="wc-input" id="wc-st-profile-id" value="${esc(settings.api.stProfileId || '')}" placeholder="Nhập tên hoặc ID Profile trong SillyTavern Connection Manager" />
                 </label>
             ` : ''}
             <label class="wc-check-row">
                 <input type="checkbox" id="wc-st-proxy" ${settings.api.useStProxy ? 'checked' : ''} />
-                <span>经酒馆后端代理转发请求（/proxy，解决部分手机 WebView 跨域 CORS）</span>
+                <span>Chuyển tiếp yêu cầu qua proxy backend của Tavern (/proxy, khắc phục lỗi CORS khác nguồn trên một số WebView điện thoại)</span>
             </label>
         `;
         modeSec.querySelectorAll('[data-cmode]').forEach((btn) => {
@@ -67,7 +67,7 @@ export function createApiTab(app) {
         if (stProfInput) {
             stProfInput.addEventListener('change', async (e) => {
                 await app.settingsStore.setPath('api.stProfileId', e.target.value.trim());
-                showToast('已保存酒馆 Profile');
+                showToast('Đã lưu Profile của Tavern');
             });
         }
         modeSec.querySelector('#wc-st-proxy').addEventListener('change', async (e) => {
@@ -75,43 +75,43 @@ export function createApiTab(app) {
         });
         container.appendChild(modeSec);
 
-        // 2. 多套 Profile 管理与直连表单
+        // 2. Quản lý nhiều bộ Profile và form kết nối trực tiếp
         const formSec = document.createElement('section');
         formSec.className = 'wc-section';
         formSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">API Profile 配置</h3>
+                <h3 class="wc-section-title">Cấu hình API Profile</h3>
                 <div class="wc-row">
                     <select class="wc-select" id="wc-profile-select" style="width:auto;min-width:190px;">
                         ${profiles.map((p) => `<option value="${esc(p.id)}" ${p.id === profile.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
                     </select>
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-new-profile-btn">新建</button>
-                    <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" id="wc-del-profile-btn" ${profiles.length <= 1 ? 'disabled' : ''}>删除</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-new-profile-btn">Tạo mới</button>
+                    <button type="button" class="wc-btn wc-btn-sm wc-btn-danger" id="wc-del-profile-btn" ${profiles.length <= 1 ? 'disabled' : ''}>Xóa</button>
                 </div>
             </div>
             <div class="wc-grid-2">
                 <label class="wc-field">
-                    <span class="wc-label">Profile 名称</span>
+                    <span class="wc-label">Tên Profile</span>
                     <input class="wc-input" id="wc-prof-name" value="${esc(profile.name)}" />
                 </label>
                 <label class="wc-field">
-                    <span class="wc-label">API Base URL（自动规范 /v1）</span>
+                    <span class="wc-label">API Base URL (tự chuẩn hóa /v1)</span>
                     <input class="wc-input" id="wc-prof-url" type="url" value="${esc(profile.baseUrl)}" placeholder="https://api.deepseek.com/v1" />
                 </label>
             </div>
             <div class="wc-field">
-                <span class="wc-label">API Key（独立存于本地 secrets 表，导出配置/Vault 时物理剥离）</span>
+                <span class="wc-label">API Key (lưu riêng trong bảng secrets cục bộ, bị bóc vật lý khi xuất cấu hình/Vault)</span>
                 <div class="wc-row-nowrap">
                     <input class="wc-input wc-grow" id="wc-prof-key" type="${showKey ? 'text' : 'password'}" value="${esc(currentKey)}" placeholder="sk-..." autocomplete="off" />
-                    <button type="button" class="wc-btn wc-btn-sm" id="wc-toggle-key">${showKey ? '隐藏' : '显示'}</button>
+                    <button type="button" class="wc-btn wc-btn-sm" id="wc-toggle-key">${showKey ? 'Ẩn' : 'Hiện'}</button>
                 </div>
             </div>
             <div class="wc-field">
-                <span class="wc-label">模型 ID（支持手动输入或点右侧一键拉取 /models）</span>
+                <span class="wc-label">ID model (hỗ trợ nhập tay hoặc bấm bên phải để một chạm kéo /models)</span>
                 <div class="wc-row">
-                    <input class="wc-input wc-grow" id="wc-prof-model" value="${esc(profile.model || '')}" placeholder="如 deepseek-chat / gpt-4o-mini / gemini-2.5-flash" />
-                    <button type="button" class="wc-btn wc-btn-primary" id="wc-fetch-models-btn">拉取模型列表</button>
-                    <button type="button" class="wc-btn" id="wc-test-conn-btn">测试连接</button>
+                    <input class="wc-input wc-grow" id="wc-prof-model" value="${esc(profile.model || '')}" placeholder="vd. deepseek-chat / gpt-4o-mini / gemini-2.5-flash" />
+                    <button type="button" class="wc-btn wc-btn-primary" id="wc-fetch-models-btn">Kéo danh sách model</button>
+                    <button type="button" class="wc-btn" id="wc-test-conn-btn">Kiểm tra kết nối</button>
                 </div>
             </div>
             ${testStatus ? `
@@ -122,9 +122,9 @@ export function createApiTab(app) {
             ${cachedModels.length > 0 ? `
                 <div class="wc-field">
                     <div class="wc-row">
-                        <input class="wc-input wc-grow" id="wc-model-filter" type="search" placeholder="筛选已拉取的 ${cachedModels.length} 个模型…" value="${esc(modelFilter)}" />
-                        <select class="wc-select wc-grow" id="wc-model-picker" aria-label="从拉取结果中选择模型">
-                            <option value="">选择模型 (${filteredModels.length})</option>
+                        <input class="wc-input wc-grow" id="wc-model-filter" type="search" placeholder="Lọc trong ${cachedModels.length} model đã kéo…" value="${esc(modelFilter)}" />
+                        <select class="wc-select wc-grow" id="wc-model-picker" aria-label="Chọn model từ kết quả đã kéo">
+                            <option value="">Chọn model (${filteredModels.length})</option>
                             ${filteredModels.map((m) => `<option value="${esc(m)}" ${m === profile.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}
                         </select>
                     </div>
@@ -140,16 +140,16 @@ export function createApiTab(app) {
                     <input class="wc-input" id="wc-prof-maxtok" type="number" step="256" min="256" max="32768" value="${profile.maxTokens}" />
                 </label>
                 <label class="wc-field">
-                    <span class="wc-label">超时(ms) / 重试 / 并发</span>
+                    <span class="wc-label">Timeout(ms) / Thử lại / Song song</span>
                     <div class="wc-row-nowrap">
-                        <input class="wc-input" id="wc-prof-timeout" type="number" step="5000" min="5000" value="${profile.timeoutMs}" aria-label="超时毫秒" />
-                        <input class="wc-input" id="wc-prof-retries" type="number" min="0" max="5" value="${profile.retries}" style="max-width:72px;" aria-label="重试次数" />
-                        <input class="wc-input" id="wc-prof-conc" type="number" min="1" max="3" value="${profile.concurrency}" style="max-width:72px;" aria-label="并发度" />
+                        <input class="wc-input" id="wc-prof-timeout" type="number" step="5000" min="5000" value="${profile.timeoutMs}" aria-label="Timeout tính bằng mili giây" />
+                        <input class="wc-input" id="wc-prof-retries" type="number" min="0" max="5" value="${profile.retries}" style="max-width:72px;" aria-label="Số lần thử lại" />
+                        <input class="wc-input" id="wc-prof-conc" type="number" min="1" max="3" value="${profile.concurrency}" style="max-width:72px;" aria-label="Độ song song" />
                     </div>
                 </label>
             </div>
             <div class="wc-row">
-                <button type="button" class="wc-btn wc-btn-primary" id="wc-save-profile-btn">保存当前 Profile</button>
+                <button type="button" class="wc-btn wc-btn-primary" id="wc-save-profile-btn">Lưu Profile hiện tại</button>
             </div>
         `;
 
@@ -186,7 +186,7 @@ export function createApiTab(app) {
             await app.settingsStore.update((draft) => {
                 draft.api.profiles.push({
                     id: newId,
-                    name: `自定义接口 ${draft.api.profiles.length + 1}`,
+                    name: `Endpoint tự định nghĩa ${draft.api.profiles.length + 1}`,
                     baseUrl: 'https://api.openai.com/v1',
                     model: '',
                     cachedModels: [],
@@ -221,14 +221,14 @@ export function createApiTab(app) {
         });
         formSec.querySelector('#wc-save-profile-btn').addEventListener('click', async () => {
             await collectFormIntoProfile();
-            showToast('API Profile 已保存');
+            showToast('Đã lưu API Profile');
             renderApi(container);
         });
 
         formSec.querySelector('#wc-fetch-models-btn').addEventListener('click', async () => {
             const btn = formSec.querySelector('#wc-fetch-models-btn');
             btn.disabled = true;
-            btn.textContent = '拉取中…';
+            btn.textContent = 'Đang kéo…';
             try {
                 const { baseUrl, apiKey } = await collectFormIntoProfile();
                 const models = await fetchModels({
@@ -245,11 +245,11 @@ export function createApiTab(app) {
                     }
                     return draft;
                 });
-                testStatus = { tone: 'ok', text: `成功拉取 ${models.length} 个模型` };
+                testStatus = { tone: 'ok', text: `Đã kéo thành công ${models.length} model` };
                 showToast(testStatus.text, 'ok');
                 renderApi(container);
             } catch (err) {
-                testStatus = { tone: 'danger', text: `拉取失败：${err.message}` };
+                testStatus = { tone: 'danger', text: `Kéo thất bại: ${err.message}` };
                 showToast(testStatus.text, 'danger');
                 renderApi(container);
             }
@@ -258,7 +258,7 @@ export function createApiTab(app) {
         formSec.querySelector('#wc-test-conn-btn').addEventListener('click', async () => {
             const btn = formSec.querySelector('#wc-test-conn-btn');
             btn.disabled = true;
-            btn.textContent = '测试中…';
+            btn.textContent = 'Đang kiểm tra…';
             try {
                 const { baseUrl, apiKey, model } = await collectFormIntoProfile();
                 const res = await testConnection({
@@ -270,12 +270,12 @@ export function createApiTab(app) {
                 });
                 testStatus = {
                     tone: res.jsonValid ? 'ok' : 'warn',
-                    text: `连通正常 · ${res.latencyMs}ms · JSON ${res.jsonValid ? '有效' : '非标准'} (${res.modelUsed})`
+                    text: `Kết nối bình thường · ${res.latencyMs}ms · JSON ${res.jsonValid ? 'hợp lệ' : 'không chuẩn'} (${res.modelUsed})`
                 };
                 showToast(testStatus.text, res.jsonValid ? 'ok' : 'default');
                 renderApi(container);
             } catch (err) {
-                testStatus = { tone: 'danger', text: `连接失败：${err.message}` };
+                testStatus = { tone: 'danger', text: `Kết nối thất bại: ${err.message}` };
                 showToast(testStatus.text, 'danger');
                 renderApi(container);
             }
@@ -303,36 +303,36 @@ export function createApiTab(app) {
                     return draft;
                 });
                 app.syncStatus();
-                showToast(`已选定模型：${e.target.value}`);
+                showToast(`Đã chọn model: ${e.target.value}`);
                 renderApi(container);
             });
         }
         container.appendChild(formSec);
 
-        // 3. 任务模型绑定（抽取 / 润色与结卷 / 可选远端 Embedding）
+        // 3. Gắn model theo tác vụ (trích xuất / trau chuốt và kết quyển / Embedding từ xa tùy chọn)
         const bindSec = document.createElement('section');
         bindSec.className = 'wc-section';
         bindSec.innerHTML = `
             <div class="wc-section-head">
-                <h3 class="wc-section-title">按任务分配 Profile</h3>
+                <h3 class="wc-section-title">Phân Profile theo tác vụ</h3>
             </div>
             <div class="wc-grid-3">
                 <label class="wc-field">
-                    <span class="wc-label">日常结构化抽取</span>
+                    <span class="wc-label">Trích xuất có cấu trúc hằng ngày</span>
                     <select class="wc-select" id="wc-bind-extract">
                         ${profiles.map((p) => `<option value="${esc(p.id)}" ${settings.api.activeProfiles.extract === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
                     </select>
                 </label>
                 <label class="wc-field">
-                    <span class="wc-label">状态折叠与结卷润色</span>
+                    <span class="wc-label">Gấp trạng thái và trau chuốt kết quyển</span>
                     <select class="wc-select" id="wc-bind-polish">
                         ${profiles.map((p) => `<option value="${esc(p.id)}" ${settings.api.activeProfiles.polish === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
                     </select>
                 </label>
                 <label class="wc-field">
-                    <span class="wc-label">远端 Embedding（可选）</span>
+                    <span class="wc-label">Embedding từ xa (tùy chọn)</span>
                     <select class="wc-select" id="wc-bind-embed">
-                        <option value="" ${!settings.api.activeProfiles.embedding ? 'selected' : ''}>停用（仅内置轻量哈希 + BM25）</option>
+                        <option value="" ${!settings.api.activeProfiles.embedding ? 'selected' : ''}>Tắt (chỉ dùng hash nhẹ tích hợp + BM25)</option>
                         ${profiles.map((p) => `<option value="${esc(p.id)}" ${settings.api.activeProfiles.embedding === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
                     </select>
                 </label>

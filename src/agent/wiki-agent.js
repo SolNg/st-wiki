@@ -1,7 +1,7 @@
-// Wiki 维护助手（Agent Harness）：权限受限在查、改 Wiki 内容范围内的对话助手。
-// 用法示例：「核对某角色页里的人际关系，对照 F90-F130 原文，写错了就改」。
-// 协议：统一使用 JSON 动作协议，每轮输出纯文本或 {"tool":"...","args":{...}}。
-// 权限分三档（settings.agent.permission）：readonly / ask / auto，所有写入走独立 commit 可回滚。
+// Trợ lý bảo trì Wiki (Agent Harness): trợ lý hội thoại có quyền hạn giới hạn trong phạm vi tra cứu, sửa nội dung Wiki.
+// Ví dụ dùng: "đối chiếu quan hệ nhân vật trong trang của một nhân vật với nguyên văn F90-F130, sai thì sửa".
+// Giao thức: thống nhất dùng giao thức hành động JSON, mỗi lượt xuất văn bản thuần hoặc {"tool":"...","args":{...}}.
+// Quyền chia ba mức (settings.agent.permission): readonly / ask / auto, mọi thao tác ghi đều đi qua commit độc lập có thể khôi phục.
 
 import { parsePageMarkdown, serializePageMarkdown, isPageLocked } from '../engine/markdown-ast.js';
 
@@ -10,34 +10,34 @@ export const AGENT_MAX_TOOL_ROUNDS = 16;
 const TOOL_RESULT_BUDGET = 7000;
 const PAGE_READ_BUDGET = 7000;
 
-export const AGENT_SYSTEM_PROMPT = `你是 WikiCore 的 Wiki 维护助手，负责核查和修正 SillyTavern 长期记忆 Wiki。
+export const AGENT_SYSTEM_PROMPT = `Bạn là trợ lý bảo trì Wiki của WikiCore, phụ trách kiểm tra và sửa Wiki ký ức dài hạn của SillyTavern.
 
-回复格式：每轮只做一件事，要么调用一个工具，要么输出最终中文答复。
-调用工具时只输出单个 JSON 对象，不加其他文字：{"tool":"工具名","args":{...}}
+Định dạng trả lời: mỗi lượt chỉ làm một việc, hoặc gọi một công cụ, hoặc xuất câu trả lời cuối cùng bằng tiếng Việt.
+Khi gọi công cụ chỉ xuất một đối tượng JSON duy nhất, không kèm chữ khác: {"tool":"tên công cụ","args":{...}}
 
-可用工具：
-- list_pages：{"tool":"list_pages","args":{"category":"character"}}，category 可省略，列出页面清单。
-- search_wiki：{"tool":"search_wiki","args":{"query":"关键词"}}，按关键词检索页面。
-- read_page：{"tool":"read_page","args":{"page":"标题或路径","section":"小节名可选","offset":0}}，读取页面或指定小节，超长页可传 section 或 offset 分页读取。
-- grep_page：{"tool":"grep_page","args":{"page":"标题或路径","pattern":"关键词"}}，在超长页内按关键词检索匹配行及所属小节。
-- read_raw：{"tool":"read_raw","args":{"startFloor":90,"endFloor":130}}，读取指定楼层原始聊天记录。
-- replace_text：{"tool":"replace_text","args":{"page":"标题或路径","oldText":"原文片段","newText":"替换文本"}}，精确替换单处文本。
-- edit_section：{"tool":"edit_section","args":{"page":"标题或路径","heading":"已知事实","content":"新正文"}}，整节重写。
-- delete_bullets：{"tool":"delete_bullets","args":{"page":"标题或路径","heading":"已知事实","matchText":"匹配文本"}}，删除包含该文本的条目行。
-- delete_page：{"tool":"delete_page","args":{"page":"标题或路径","reason":"删除原因"}}，删除确认无用的孤立路人页或重复碎片页，不可删 _meta 核心页或锁定页。
+Công cụ khả dụng:
+- list_pages: {"tool":"list_pages","args":{"category":"character"}}, có thể bỏ category, liệt kê danh sách trang.
+- search_wiki: {"tool":"search_wiki","args":{"query":"từ khóa"}}, tìm trang theo từ khóa.
+- read_page: {"tool":"read_page","args":{"page":"tiêu đề hoặc đường dẫn","section":"tên tiểu mục (tùy chọn)","offset":0}}, đọc trang hoặc tiểu mục chỉ định; trang quá dài có thể truyền section hoặc offset để đọc theo trang.
+- grep_page: {"tool":"grep_page","args":{"page":"tiêu đề hoặc đường dẫn","pattern":"từ khóa"}}, tìm các dòng khớp từ khóa và tiểu mục chứa chúng trong trang quá dài.
+- read_raw: {"tool":"read_raw","args":{"startFloor":90,"endFloor":130}}, đọc nhật ký chat gốc của các tầng chỉ định.
+- replace_text: {"tool":"replace_text","args":{"page":"tiêu đề hoặc đường dẫn","oldText":"đoạn nguyên văn","newText":"văn bản thay thế"}}, thay chính xác một chỗ.
+- edit_section: {"tool":"edit_section","args":{"page":"tiêu đề hoặc đường dẫn","heading":"Sự thật đã biết","content":"thân văn mới"}}, viết lại cả tiểu mục.
+- delete_bullets: {"tool":"delete_bullets","args":{"page":"tiêu đề hoặc đường dẫn","heading":"Sự thật đã biết","matchText":"văn bản khớp"}}, xóa các dòng mục có chứa văn bản đó.
+- delete_page: {"tool":"delete_page","args":{"page":"tiêu đề hoặc đường dẫn","reason":"lý do xóa"}}, xóa trang người qua đường mồ côi hoặc trang mảnh trùng lặp đã xác nhận vô dụng; không được xóa trang lõi _meta hoặc trang đã khóa.
 
-规则：
-1. 核对事实正误只认 read_raw 读到的原始楼层，不凭印象脑补。
-2. 改动保持最小范围，能用 replace_text 就不整节重写；精简时保留 [Fxxx] 出处。
-3. 需要修改多处时连续调工具全部完成再汇报，最终答复写明改了哪页、哪处以及依据楼层。
-4. 找不到页面或原文时如实说明，不编造。`;
+Quy tắc:
+1. Đối chiếu đúng sai của sự thật chỉ dựa trên các tầng gốc đọc được bằng read_raw, không dựa vào ấn tượng để tự bịa.
+2. Giữ thay đổi trong phạm vi nhỏ nhất, dùng được replace_text thì không viết lại cả tiểu mục; khi tinh gọn phải giữ nguồn [Fxxx].
+3. Cần sửa nhiều chỗ thì gọi công cụ liên tiếp làm xong hết rồi mới báo cáo; câu trả lời cuối ghi rõ đã sửa trang nào, chỗ nào và căn cứ tầng nào.
+4. Không tìm thấy trang hoặc nguyên văn thì nói thật, không bịa.`;
 
 function truncate(text, budget) {
 const s = String(text || '');
-return s.length > budget? `${s.slice(0, budget)}\n…（已截断，共 ${s.length} 字）`: s;
+return s.length > budget? `${s.slice(0, budget)}\n… (đã cắt, tổng ${s.length} chữ)`: s;
 }
 
-/** 从模型回复里解析工具调用：纯 JSON 或 ```json 代码块，或混杂文本中的第一个含 tool 的对象。 */
+/** Phân tích lệnh gọi công cụ từ phản hồi của model: JSON thuần, khối code ```json, hoặc đối tượng đầu tiên chứa tool trong văn bản lẫn lộn. */
 export function parseAgentToolCall(text) {
 const raw = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 const candidates = [];
@@ -51,7 +51,7 @@ try {
 const obj = JSON.parse(cand);
 if (obj && typeof obj.tool === 'string') return { tool: obj.tool, args: obj.args || {}};
 } catch { /* try next */}
-// 容错：截到最后一个} 再试一次
+// Dung sai: cắt tới dấu } cuối cùng rồi thử lại một lần
 const lastBrace = cand.lastIndexOf('}');
 if (lastBrace > 0) {
 try {
@@ -66,19 +66,19 @@ return null;
 export const AGENT_WRITE_TOOLS = Object.freeze(['replace_text', 'edit_section', 'delete_bullets', 'delete_page']);
 
 /**
-* 工具执行器：deps 由宿主注入。
+* Bộ thực thi công cụ: deps do host tiêm vào.
 * deps = {
 * vaultManager, // listPages()/getPageByTitle()/resolvePage()
-* searchFn(query) -> [{title, category, summary, score}], // 可空
-* readRawRange(startFloor, endFloor) -> Promise<string>, // 读原始楼层文本
-* saveFiles(filesMap, summary) -> Promise<void>, // 一笔版本提交
+* searchFn(query) -> [{title, category, summary, score}], // có thể rỗng
+* readRawRange(startFloor, endFloor) -> Promise<string>, // đọc văn bản tầng gốc
+* saveFiles(filesMap, summary) -> Promise<void>, // một commit phiên bản
 * permission: 'readonly'|'ask'|'auto',
 *}
 */
 export class WikiAgentTools {
 constructor(deps) {
 this.deps = deps;
-// ask 档位下挂起的写入：{id, tool, args, pageTitle, preview}
+// Các thao tác ghi đang treo ở mức ask: {id, tool, args, pageTitle, preview}
 this.pendingWrites = [];
 this._pendingSeq = 0;
 }
@@ -102,7 +102,7 @@ async _headFiles() {
 return this.deps.getHeadFiles? await this.deps.getHeadFiles(): null;
 }
 
-/** 取得某页最新内容：若 ask 模式下已有未确认的挂起修改，在此基础上继续叠加，避免同页多处修改互相覆盖。 */
+/** Lấy nội dung mới nhất của một trang: nếu ở chế độ ask đã có sửa đổi treo chưa xác nhận thì chồng tiếp lên đó, tránh nhiều chỗ sửa trên cùng trang ghi đè lẫn nhau. */
 _latestContentFor(relPath, headFiles) {
 for (let i = this.pendingWrites.length - 1; i >= 0; i--) {
 if (this.pendingWrites[i].relPath === relPath) return this.pendingWrites[i].newContent;
@@ -123,7 +123,7 @@ case 'delete_bullets':
 case 'delete_page':
 return this._write(tool, args);
 default:
-return { ok: false, text: `未知工具：${tool}`};
+return { ok: false, text: `Công cụ không xác định: ${tool}`};
 }
 }
 
@@ -133,83 +133,83 @@ const cat = String(args.category || '').trim();
 const rows = pages
 .filter((p) =>!cat || p.category === cat)
 .slice(0, 120)
-.map((p) => `- ${p.title}（${p.category}，${p.relPath || p.rel_path || ''}）${p.summary? `：${p.summary}`: ''}`);
-return { ok: true, text: rows.length? rows.join('\n'): '（没有符合条件的页面）'};
+.map((p) => `- ${p.title} (${p.category}, ${p.relPath || p.rel_path || ''})${p.summary? `: ${p.summary}`: ''}`);
+return { ok: true, text: rows.length? rows.join('\n'): '(không có trang nào thỏa điều kiện)'};
 }
 
 async _search(args) {
 const query = String(args.query || '').trim();
-if (!query) return { ok: false, text: 'search_wiki 需要 query'};
-if (!this.deps.searchFn) return { ok: false, text: '当前环境没有接入检索'};
+if (!query) return { ok: false, text: 'search_wiki cần query'};
+if (!this.deps.searchFn) return { ok: false, text: 'Môi trường hiện tại chưa kết nối tìm kiếm'};
 const hits = await this.deps.searchFn(query);
-const rows = (hits || []).slice(0, 10).map((h) => `- ${h.title}（${h.category}${h.relPath ? `，${h.relPath}` : ''}）${h.summary? `：${h.summary}`: ''}`);
-return { ok: true, text: rows.length? rows.join('\n'): '（没有命中）'};
+const rows = (hits || []).slice(0, 10).map((h) => `- ${h.title} (${h.category}${h.relPath ? `, ${h.relPath}` : ''})${h.summary? `: ${h.summary}`: ''}`);
+return { ok: true, text: rows.length? rows.join('\n'): '(không có kết quả)'};
 }
 
 async _readPage(args) {
         const page = this._resolvePage(String(args.page || ''));
-        if (!page) return { ok: false, text: `找不到页面：${args.page}` };
+        if (!page) return { ok: false, text: `Không tìm thấy trang: ${args.page}` };
         const files = await this._headFiles();
         const content = this._latestContentFor(page.relPath, files) ?? '';
-        if (!content) return { ok: false, text: `页面「${page.title}」暂时读不到内容` };
+        if (!content) return { ok: false, text: `Trang "${page.title}" tạm thời không đọc được nội dung` };
 
         const sectionName = String(args.section || '').trim();
         const offset = Math.max(0, Math.floor(Number(args.offset) || 0));
 
-        // 按指定小节精准读取（解决超长人物页后半段被 7000 字预算截断的问题）
+        // Đọc chính xác theo tiểu mục chỉ định (giải quyết vấn đề nửa sau của trang nhân vật quá dài bị ngân sách 7000 chữ cắt mất)
         if (sectionName) {
             const parsed = parsePageMarkdown(content);
             const sec = parsed.sections.find((s) => s.heading === sectionName)
                 || parsed.sections.find((s) => s.heading.includes(sectionName));
             if (!sec) {
-                const toc = parsed.sections.map((s) => `${s.heading}(${(s.content || '').length}字)`).join('、');
-                return { ok: false, text: `页面「${page.title}」没有小节「${sectionName}」。现有小节：${toc || '无'}` };
+                const toc = parsed.sections.map((s) => `${s.heading}(${(s.content || '').length} chữ)`).join(', ');
+                return { ok: false, text: `Trang "${page.title}" không có tiểu mục "${sectionName}". Các tiểu mục hiện có: ${toc || 'không có'}` };
             }
             const body = String(sec.content || '');
             const slice = body.slice(offset, offset + PAGE_READ_BUDGET);
             const hasMore = offset + slice.length < body.length;
             const tailHint = hasMore
-                ? `\n…（已显示 ${offset}–${offset + slice.length} / 共 ${body.length} 字，可用 offset=${offset + slice.length} 或 grep_page 续读）`
+                ? `\n… (đã hiển thị ${offset}–${offset + slice.length} / tổng ${body.length} chữ, có thể dùng offset=${offset + slice.length} hoặc grep_page để đọc tiếp)`
                 : '';
             return {
                 ok: true,
-                text: `# ${page.title} · ## ${sec.heading}（${page.relPath}，共 ${body.length} 字）\n\n${slice}${tailHint}`
+                text: `# ${page.title} · ## ${sec.heading} (${page.relPath}, tổng ${body.length} chữ)\n\n${slice}${tailHint}`
             };
         }
 
-        // 未指定小节且全文超预算时，先给小节目录再给分页片段，引导按需读节或页内检索
+        // Khi không chỉ định tiểu mục mà toàn văn vượt ngân sách, đưa mục lục tiểu mục trước rồi mới đưa đoạn phân trang, hướng dẫn đọc theo tiểu mục hoặc tìm trong trang khi cần
         if (content.length > PAGE_READ_BUDGET || offset > 0) {
             const parsed = parsePageMarkdown(content);
             const tocLines = parsed.sections.map((s) => {
                 const len = (s.content || '').length;
                 const linesCount = (s.content || '').split('\n').filter((l) => l.trim().startsWith('- ')).length;
-                return `${s.heading}(${linesCount}条/${len}字)`;
+                return `${s.heading}(${linesCount} mục/${len} chữ)`;
             });
-            const header = `# ${page.title}（${page.relPath}，全文共 ${content.length} 字）\n小节目录：${tocLines.join(' | ') || '无'}\n\n`;
+            const header = `# ${page.title} (${page.relPath}, toàn văn tổng ${content.length} chữ)\nMục lục tiểu mục: ${tocLines.join(' | ') || 'không có'}\n\n`;
             const bodyBudget = Math.max(2000, PAGE_READ_BUDGET - header.length);
             const slice = content.slice(offset, offset + bodyBudget);
             const hasMore = offset + slice.length < content.length;
             const tailHint = hasMore
-                ? `\n…（已显示 ${offset}–${offset + slice.length} / 共 ${content.length} 字；请用 read_page(section="小节名")、offset=${offset + slice.length} 或 grep_page 精读其余部分）`
+                ? `\n… (đã hiển thị ${offset}–${offset + slice.length} / tổng ${content.length} chữ; hãy dùng read_page(section="tên tiểu mục"), offset=${offset + slice.length} hoặc grep_page để đọc kỹ phần còn lại)`
                 : '';
             return { ok: true, text: `${header}${slice}${tailHint}` };
         }
 
-        return { ok: true, text: `# ${page.title}（${page.relPath}）\n\n${content}` };
+        return { ok: true, text: `# ${page.title} (${page.relPath})\n\n${content}` };
     }
 
     async _grepPage(args) {
         const page = this._resolvePage(String(args.page || ''));
-        if (!page) return { ok: false, text: `找不到页面：${args.page}` };
+        if (!page) return { ok: false, text: `Không tìm thấy trang: ${args.page}` };
         const pattern = String(args.pattern || args.query || '').trim();
-        if (!pattern) return { ok: false, text: 'grep_page 需要 pattern 参数' };
+        if (!pattern) return { ok: false, text: 'grep_page cần tham số pattern' };
         const files = await this._headFiles();
         const content = this._latestContentFor(page.relPath, files) ?? '';
-        if (!content) return { ok: false, text: `页面「${page.title}」暂时读不到内容` };
+        if (!content) return { ok: false, text: `Trang "${page.title}" tạm thời không đọc được nội dung` };
 
         const needle = pattern.toLowerCase();
         const lines = content.split('\n');
-        let currentHeading = 'Frontmatter/开头';
+        let currentHeading = 'Frontmatter/Phần đầu';
         const hits = [];
         for (let i = 0; i < lines.length; i++) {
             const line = lines[i];
@@ -220,50 +220,50 @@ async _readPage(args) {
             }
         }
         if (!hits.length) {
-            return { ok: true, text: `页面「${page.title}」中未找到包含「${pattern}」的内容` };
+            return { ok: true, text: `Trang "${page.title}" không có nội dung nào chứa "${pattern}"` };
         }
         const shown = hits.slice(0, 30);
-        const tail = hits.length > shown.length ? `\n…（共命中 ${hits.length} 行，已显示前 ${shown.length} 行）` : '';
+        const tail = hits.length > shown.length ? `\n… (tổng cộng khớp ${hits.length} dòng, đã hiển thị ${shown.length} dòng đầu)` : '';
         return {
             ok: true,
-            text: truncate(`页面「${page.title}」命中「${pattern}」共 ${hits.length} 行：\n${shown.join('\n')}${tail}`, TOOL_RESULT_BUDGET)
+            text: truncate(`Trang "${page.title}" khớp "${pattern}" tổng ${hits.length} dòng:\n${shown.join('\n')}${tail}`, TOOL_RESULT_BUDGET)
         };
     }
 
 async _readRaw(args) {
 const start = Math.max(0, Math.floor(Number(args.startFloor) || 0));
 const end = Math.max(start, Math.floor(Number(args.endFloor) || start));
-if (end - start > 200) return { ok: false, text: '一次最多读 200 楼，请缩小范围'};
-if (!this.deps.readRawRange) return { ok: false, text: '当前环境读不到原始楼层'};
+if (end - start > 200) return { ok: false, text: 'Mỗi lần đọc tối đa 200 tầng, hãy thu hẹp phạm vi'};
+if (!this.deps.readRawRange) return { ok: false, text: 'Môi trường hiện tại không đọc được tầng gốc'};
 const text = await this.deps.readRawRange(start, end);
-if (!text) return { ok: false, text: `F${start}-F${end} 没有可读的原始记录`};
+if (!text) return { ok: false, text: `F${start}-F${end} không có bản ghi gốc nào đọc được`};
 return { ok: true, text: truncate(text, TOOL_RESULT_BUDGET)};
 }
 
-/** 计算写入结果（不落盘）：返回 {files, preview} 或 {error}。 */
+/** Tính kết quả ghi (chưa ghi xuống đĩa): trả về {files, preview} hoặc {error}. */
 _computeWrite(tool, args, currentContent) {
 const page = this._resolvePage(String(args.page || ''));
-if (!page) return { error: `找不到页面：${args.page}`};
-if (isPageLocked(parsePageMarkdown(currentContent || ''))) return { error: `页面「${page.title}」已锁定，拒绝修改` };
+if (!page) return { error: `Không tìm thấy trang: ${args.page}`};
+if (isPageLocked(parsePageMarkdown(currentContent || ''))) return { error: `Trang "${page.title}" đã khóa, từ chối sửa` };
 return { page};
 }
 
 async _write(tool, args) {
 const permission = this.deps.permission || 'ask';
 if (permission === 'readonly') {
-return { ok: false, text: '当前是「只读」权限，维护助手不能修改 Wiki。请告诉用户切换权限后再试。'};
+return { ok: false, text: 'Hiện đang ở quyền "Chỉ đọc", trợ lý bảo trì không thể sửa Wiki. Hãy bảo người dùng đổi quyền rồi thử lại.'};
 }
 const files0 = await this._headFiles();
         const probe = this._resolvePage(String(args.page || ''));
-        if (!probe) return { ok: false, text: `找不到页面：${args.page}` };
+        if (!probe) return { ok: false, text: `Không tìm thấy trang: ${args.page}` };
         const baseContent = this._latestContentFor(probe.relPath, files0);
         if (typeof baseContent !== 'string') {
-            return { ok: false, text: `读不到页面当前内容：${probe.relPath}` };
+            return { ok: false, text: `Không đọc được nội dung hiện tại của trang: ${probe.relPath}` };
         }
         const { page, error } = this._computeWrite(tool, args, baseContent);
         if (error) return { ok: false, text: error };
         if (tool === 'delete_page' && (page.relPath.startsWith('wiki/_meta/') || !page.relPath.startsWith('wiki/'))) {
-            return { ok: false, text: `禁止删除核心元数据页：${page.relPath}` };
+            return { ok: false, text: `Cấm xóa trang metadata lõi: ${page.relPath}` };
         }
         const built = buildEditedContent(tool, args, baseContent);
 if (built.error) return { ok: false, text: built.error};
@@ -282,61 +282,61 @@ this.pendingWrites.push(pending);
 return {
 ok: true,
 pending: pending.id,
-text: `修改已加入待确认清单（${page.title}）：${preview}。用户会在本轮结束后统一确认，你不要停下来等——请继续完成剩下的查改工作，全部做完后在最终答复里汇总所有待确认的修改。`
+text: `Sửa đổi đã được thêm vào danh sách chờ xác nhận (${page.title}): ${preview}. Người dùng sẽ xác nhận gộp một lần sau khi lượt này kết thúc, bạn đừng dừng lại chờ —— hãy tiếp tục hoàn tất phần tra/sửa còn lại, làm xong hết rồi tổng hợp mọi sửa đổi chờ xác nhận trong câu trả lời cuối cùng.`
 };
 }
-await this.deps.saveFiles({ [page.relPath]: built.newContent}, `维护助手：${preview}`);
-return { ok: true, text: `已修改并保存（${page.title}）：${preview}。该修改是一笔独立版本提交，可在时光机回滚。`};
+await this.deps.saveFiles({ [page.relPath]: built.newContent}, `Trợ lý bảo trì: ${preview}`);
+return { ok: true, text: `Đã sửa và lưu (${page.title}): ${preview}. Sửa đổi này là một commit phiên bản độc lập, có thể khôi phục trong Cỗ máy thời gian.`};
 }
 
-/** ask 档：用户确认后基于当前最新 HEAD 重新应用该条修改并落盘，避免同页多条待确认修改互相覆盖。 */
+/** Mức ask: sau khi người dùng xác nhận, áp lại sửa đổi này dựa trên HEAD mới nhất hiện tại rồi ghi xuống, tránh nhiều sửa đổi chờ xác nhận trên cùng trang ghi đè lẫn nhau. */
 async confirmPendingWrite(id) {
 const idx = this.pendingWrites.findIndex((p) => p.id === id);
-if (idx < 0) return { ok: false, text: '这条待确认修改已不存在'};
+if (idx < 0) return { ok: false, text: 'Sửa đổi chờ xác nhận này không còn tồn tại'};
 const [pending] = this.pendingWrites.splice(idx, 1);
 const headFiles = await this._headFiles();
 const currentContent = headFiles?.[pending.relPath];
 let contentToSave = pending.newContent;
 if (typeof currentContent === 'string') {
 const lockCheck = this._computeWrite(pending.tool, pending.args, currentContent);
-if (lockCheck.error) return { ok: false, text: `确认落盘失败：${lockCheck.error}` };
+if (lockCheck.error) return { ok: false, text: `Ghi sau xác nhận thất bại: ${lockCheck.error}` };
 const reapplied = buildEditedContent(pending.tool, pending.args, currentContent);
 if (reapplied.error) {
-return { ok: false, text: `页面内容已变化，无法安全重放该修改（${reapplied.error}）` };
+return { ok: false, text: `Nội dung trang đã thay đổi, không thể phát lại sửa đổi này một cách an toàn (${reapplied.error})` };
 }
 contentToSave = reapplied.newContent;
 }
-await this.deps.saveFiles({ [pending.relPath]: contentToSave}, `维护助手：${pending.preview}`);
-return { ok: true, text: `已按确认修改「${pending.pageTitle}」：${pending.preview}`};
+await this.deps.saveFiles({ [pending.relPath]: contentToSave}, `Trợ lý bảo trì: ${pending.preview}`);
+return { ok: true, text: `Đã sửa theo xác nhận "${pending.pageTitle}": ${pending.preview}`};
 }
 
 rejectPendingWrite(id) {
 const idx = this.pendingWrites.findIndex((p) => p.id === id);
-if (idx < 0) return { ok: false, text: '这条待确认修改已不存在'};
+if (idx < 0) return { ok: false, text: 'Sửa đổi chờ xác nhận này không còn tồn tại'};
 const [pending] = this.pendingWrites.splice(idx, 1);
-return { ok: true, text: `已放弃对「${pending.pageTitle}」的修改：${pending.preview}`};
+return { ok: true, text: `Đã bỏ sửa đổi đối với "${pending.pageTitle}": ${pending.preview}`};
 }
 }
 
-/** 纯函数：按写入工具把页面内容算出新版本 + 人类可读预览（可单测）。 */
+/** Hàm thuần: theo công cụ ghi, tính ra phiên bản mới của nội dung trang + bản xem trước người đọc được (có thể unit test). */
 export function buildEditedContent(tool, args, oldContent) {
 const parsed = parsePageMarkdown(oldContent);
 if (tool === 'delete_page') {
-    const reason = String(args.reason || '清理孤立或重复词条').trim();
-    return { newContent: null, preview: `删除词条页：${reason}` };
+    const reason = String(args.reason || 'Dọn mục từ mồ côi hoặc trùng lặp').trim();
+    return { newContent: null, preview: `Xóa trang mục từ: ${reason}` };
 }
 if (tool === 'replace_text') {
 const oldText = String(args.oldText || '');
 const newText = String(args.newText || '');
-if (!oldText) return { error: 'replace_text 需要 oldText'};
-if (!oldContent.includes(oldText)) return { error: `在页面里找不到这段原文，无法替换：「${oldText.slice(0, 60)}…」`};
-if (oldContent.split(oldText).length > 2) return { error: '这段原文在页面里出现了多次，请给更长的 oldText 精确定位'};
-// 检查锁定小节保护：绝不允许 replace_text 绕过小节锁改写已锁内容
+if (!oldText) return { error: 'replace_text cần oldText'};
+if (!oldContent.includes(oldText)) return { error: `Không tìm thấy đoạn nguyên văn này trong trang, không thể thay thế: "${oldText.slice(0, 60)}…"`};
+if (oldContent.split(oldText).length > 2) return { error: 'Đoạn nguyên văn này xuất hiện nhiều lần trong trang, hãy đưa oldText dài hơn để định vị chính xác'};
+// Kiểm tra bảo vệ tiểu mục đã khóa: tuyệt không cho replace_text vượt khóa tiểu mục để viết lại nội dung đã khóa
 const hitPos = oldContent.indexOf(oldText);
 const hitEnd = hitPos + oldText.length;
 const fmEnd = oldContent.startsWith('---') ? oldContent.indexOf('\n---', 3) : -1;
 if (fmEnd > 0 && hitPos < fmEnd + 4 && /\blocked(_sections)?\s*:/i.test(oldText)) {
-return { error: '拒绝通过 replace_text 修改页面的锁定元数据' };
+return { error: 'Từ chối sửa metadata khóa của trang qua replace_text' };
 }
 for (const sec of parsed.sections || []) {
 if (!sec.locked) continue;
@@ -346,65 +346,65 @@ if (secStart < 0) continue;
 const nextHeading = oldContent.indexOf('\n## ', secStart + headingToken.length);
 const secEnd = nextHeading >= 0 ? nextHeading : oldContent.length;
 if (hitPos < secEnd && hitEnd > secStart) {
-return { error: `小节「${sec.heading}」已锁定，拒绝修改` };
+return { error: `Tiểu mục "${sec.heading}" đã khóa, từ chối sửa` };
 }
 }
 return {
 newContent: oldContent.replace(oldText, newText),
-preview: `把「${oldText.slice(0, 50)}…」改为「${newText.slice(0, 50)}…」`
+preview: `Đổi "${oldText.slice(0, 50)}…" thành "${newText.slice(0, 50)}…"`
 };
 }
 const heading = String(args.heading || '').trim();
-if (!heading) return { error: `${tool} 需要 heading`};
+if (!heading) return { error: `${tool} cần heading`};
 const sec = parsed.sections.find((s) => s.heading === heading);
-if (!sec) return { error: `页面里没有「${heading}」小节`};
-if (sec.locked) return { error: `小节「${heading}」已锁定，拒绝修改`};
+if (!sec) return { error: `Trang không có tiểu mục "${heading}"`};
+if (sec.locked) return { error: `Tiểu mục "${heading}" đã khóa, từ chối sửa`};
 if (tool === 'edit_section') {
 const content = String(args.content || '');
 sec.content = content;
 return {
 newContent: serializePageMarkdown(parsed),
-preview: `重写小节「${heading}」（新内容 ${content.length} 字）`
+preview: `Viết lại tiểu mục "${heading}" (nội dung mới ${content.length} chữ)`
 };
 }
 if (tool === 'delete_bullets') {
 const matchText = String(args.matchText || '').trim();
-if (!matchText) return { error: 'delete_bullets 需要 matchText'};
+if (!matchText) return { error: 'delete_bullets cần matchText'};
 const lines = String(sec.content || '').split('\n');
 const kept = lines.filter((l) =>!(l.trim().startsWith('- ') && l.includes(matchText)));
 const removed = lines.length - kept.length;
-if (!removed) return { error: `「${heading}」里没有包含「${matchText.slice(0, 40)}」的条目`};
+if (!removed) return { error: `"${heading}" không có mục nào chứa "${matchText.slice(0, 40)}"`};
 sec.content = kept.join('\n');
 return {
 newContent: serializePageMarkdown(parsed),
-preview: `从「${heading}」删除 ${removed} 条包含「${matchText.slice(0, 40)}」的条目`
+preview: `Xóa khỏi "${heading}" ${removed} mục chứa "${matchText.slice(0, 40)}"`
 };
 }
-return { error: `未知写入工具：${tool}`};
+return { error: `Công cụ ghi không xác định: ${tool}`};
 }
 
 /**
-* 跑一轮用户消息：组装上下文 → 模型/工具多轮循环 → 返回 {reply, activities}。
-* callModel(messages) -> Promise<string> 由宿主注入（绑定副模型 profile）。
-* session.messages 是可变数组，本函数会往里追加 user/assistant/tool 记录。
+* Chạy một lượt tin nhắn người dùng: lắp ngữ cảnh → vòng lặp nhiều lượt model/công cụ → trả về {reply, activities}.
+* callModel(messages) -> Promise<string> do host tiêm vào (gắn với profile model phụ).
+* session.messages là mảng có thể thay đổi, hàm này sẽ nối thêm các bản ghi user/assistant/tool vào đó.
 */
 export async function runAgentTurn({ session, userText, callModel, tools, onActivity = null, maxRounds = AGENT_MAX_TOOL_ROUNDS}) {
 session.messages.push({ role: 'user', content: String(userText || ''), ts: Date.now()});
 const activities = [];
 const note = (text) => {
 activities.push(text);
-if (onActivity) { try { onActivity(text);} catch { /* UI 回调不影响主流程 */}}
+if (onActivity) { try { onActivity(text);} catch { /* Callback UI không ảnh hưởng luồng chính */}}
 };
 for (let round = 0; round < maxRounds; round++) {
 const messages = buildAgentMessages(session);
 const raw = await callModel(messages);
 const call = parseAgentToolCall(raw);
 if (!call) {
-const reply = String(raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim() || '（助手没有返回内容）';
+const reply = String(raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim() || '(trợ lý không trả về nội dung)';
 session.messages.push({ role: 'assistant', content: reply, ts: Date.now()});
 return { reply, activities};
 }
-note(`调用工具 ${call.tool}`);
+note(`Gọi công cụ ${call.tool}`);
 const result = await tools.run(call.tool, call.args || {});
 session.messages.push({
 role: 'tool',
@@ -414,14 +414,14 @@ callJson: JSON.stringify({ tool: call.tool, args: call.args || {} }),
 pending: result.pending || null,
 ts: Date.now()
 });
-note(result.ok? `工具 ${call.tool} 完成`: `工具 ${call.tool} 未成功：${result.text.slice(0, 60)}`);
+note(result.ok? `Công cụ ${call.tool} hoàn tất`: `Công cụ ${call.tool} không thành công: ${result.text.slice(0, 60)}`);
 }
-const reply = '这一轮查/改的步骤有点多，我先停下来。已经查到的内容都在会话里了，你可以让我接着继续。';
+const reply = 'Lượt tra/sửa này hơi nhiều bước, tôi tạm dừng ở đây. Những gì đã tra được đều nằm trong phiên, bạn có thể bảo tôi làm tiếp.';
 session.messages.push({ role: 'assistant', content: reply, ts: Date.now()});
 return { reply, activities};
 }
 
-/** 组装发给模型的 messages：系统提示 + 会话历史（还原 assistant 工具调用并严格保持 user/assistant 交替）。 */
+/** Lắp messages gửi model: system prompt + lịch sử phiên (khôi phục lệnh gọi công cụ của assistant và giữ nghiêm thứ tự xen kẽ user/assistant). */
 export function buildAgentMessages(session) {
 const rawMsgs = [{ role: 'system', content: AGENT_SYSTEM_PROMPT }];
 for (const m of session.messages) {
@@ -431,10 +431,10 @@ rawMsgs.push({ role: 'user', content: m.content });
 rawMsgs.push({ role: 'assistant', content: m.content });
 } else if (m.role === 'tool') {
 if (m.callJson) rawMsgs.push({ role: 'assistant', content: m.callJson });
-rawMsgs.push({ role: 'user', content: `[工具 ${m.tool || 'tool'} 返回]\n${m.content}` });
+rawMsgs.push({ role: 'user', content: `[Công cụ ${m.tool || 'tool'} trả về]\n${m.content}` });
 }
 }
-// 合并相邻同角色消息，保证兼容严格校验 user/assistant 交替的 API 后端
+// Gộp các tin nhắn liền kề cùng vai trò, bảo đảm tương thích các backend API kiểm tra nghiêm thứ tự xen kẽ user/assistant
 const messages = [];
 for (const msg of rawMsgs) {
 const prev = messages[messages.length - 1];
@@ -447,7 +447,7 @@ messages.push({ ...msg });
 return messages;
 }
 
-/** 会话上下文字符数（给 UI 的「上下文字符数查看」用）：系统提示 + 全部消息。 */
+/** Số ký tự ngữ cảnh của phiên (dùng cho chức năng "xem số ký tự ngữ cảnh" của UI): system prompt + toàn bộ tin nhắn. */
 export function agentContextChars(session) {
 let total = AGENT_SYSTEM_PROMPT.length;
 for (const m of session.messages) total += String(m.content || '').length;
@@ -458,7 +458,7 @@ export function createAgentSession(title = '') {
 const now = Date.now();
 return {
 id: `s${now.toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`,
-title: title || `会话 ${new Date(now).toLocaleString()}`,
+title: title || `Phiên${new Date(now).toLocaleString()}`,
 createdAt: now,
 updatedAt: now,
 messages: []

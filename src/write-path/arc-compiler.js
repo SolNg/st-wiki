@@ -1,12 +1,12 @@
-// 整卷归档编译器：把已完成的幕摘要（wiki/episodes/ep-XXXX-YYYY.md）按卷成组，
-// 用提示词模板 ③（整卷归档提炼）调用副模型提炼成一页整卷归档（wiki/arcs/arc-XXXX-YYYY.md）。
+// Bộ biên soạn lưu trữ trọn quyển: gom các tóm tắt màn đã hoàn tất (wiki/episodes/ep-XXXX-YYYY.md) thành từng quyển,
+// dùng mẫu prompt ③ (chắt lọc lưu trữ trọn quyển) gọi model phụ chắt lọc thành một trang lưu trữ trọn quyển (wiki/arcs/arc-XXXX-YYYY.md).
 //
-// 设计约束（与用户定下的原则一致）：
-// - 只读幕摘要，不碰原始楼层与实体页；归档页是新增的汇总层，旧内容一条不动。
-// - 一卷默认 = runner.arcRemindEpisodes 幕（默认 8 幕，约 160 楼）；不满一卷的幕先留着，
-// 等攒够再结卷，不硬凑。
-// - 已归档过的区间跳过（按 arc 页文件名区间判断）；想重编某卷时删掉对应 arc 页再跑即可。
-// - 归档是一笔独立 commit（见 CompileJobQueue.runArcCompilationPass），错了单独回滚，不伤正文。
+// Ràng buộc thiết kế (nhất quán với nguyên tắc người dùng đã đặt):
+// - Chỉ đọc tóm tắt màn, không động tới tầng gốc và trang thực thể; trang lưu trữ là tầng tổng hợp mới thêm, nội dung cũ không động một dòng.
+// - Một quyển mặc định = runner.arcRemindEpisodes màn (mặc định 8 màn, khoảng 160 tầng); các màn chưa đủ một quyển thì giữ lại trước,
+// chờ gom đủ mới kết quyển, không gượng ép.
+// - Khoảng đã lưu trữ thì bỏ qua (xét theo khoảng trong tên file trang arc); muốn biên soạn lại một quyển thì xóa trang arc tương ứng rồi chạy lại là được.
+// - Lưu trữ là một commit độc lập (xem CompileJobQueue.runArcCompilationPass), sai thì khôi phục riêng, không hại thân văn.
 
 import { DEFAULT_PROMPTS} from '../config/defaults.js';
 import { parsePageMarkdown, serializePageMarkdown, formatSectionBullets} from '../engine/markdown-ast.js';
@@ -15,7 +15,7 @@ import { padFloor} from './extractor.js';
 export const ARC_DIR = 'wiki/arcs';
 export const EPISODE_DIR = 'wiki/episodes';
 export const ARC_DEFAULT_EPISODES_PER_VOLUME = 8;
-// 每幕喂给归档模型的摘要上限（字符）：8 幕 × 800 字 ≈ 6.4k 字，留足提示词余量。
+// Giới hạn tóm tắt mỗi màn đưa cho model lưu trữ (ký tự): 8 màn × 800 chữ ≈ 6.4k chữ, chừa đủ dư địa cho prompt.
 export const ARC_EPISODE_TEXT_BUDGET = 800;
 
 export function makeArcRelPath(startFloor, endFloor) {
@@ -23,7 +23,7 @@ return `${ARC_DIR}/arc-${padFloor(startFloor)}-${padFloor(endFloor)}.md`;
 }
 
 export function makeArcTitle(startFloor, endFloor) {
-return `整卷归档 F${startFloor}–F${endFloor}`;
+return `Lưu trữ trọn quyển F${startFloor}–F${endFloor}`;
 }
 
 function parseRangeFromPath(relPath, dir, prefix) {
@@ -44,8 +44,8 @@ export function parseArcRangeFromPath(relPath) {
 return parseRangeFromPath(relPath, ARC_DIR, 'arc');
 }
 
-// 从 filesMap（relPath -> markdown）里列出全部幕摘要页，按起始楼层升序。
-// 摘要正文取「客观剧情摘要」小节；没有该小节时退回整页去 frontmatter 后的正文前 800 字。
+// Liệt kê mọi trang tóm tắt màn từ filesMap (relPath -> markdown), sắp theo tầng bắt đầu tăng dần.
+// Thân tóm tắt lấy tiểu mục "Tóm tắt cốt truyện khách quan"; không có tiểu mục đó thì lùi về 800 chữ đầu của thân văn cả trang sau khi bỏ frontmatter.
 export function listEpisodePages(files) {
 const out = [];
 for (const [relPath, markdown] of Object.entries(files || {})) {
@@ -56,12 +56,12 @@ let summaryText = '';
 try {
 const page = parsePageMarkdown(markdown || '');
 title = page.frontmatter?.title || '';
-const sec = (page.sections || []).find((s) => s.heading === '客观剧情摘要')
-|| (page.sections || []).find((s) => s.heading === '关键事件索引');
+const sec = (page.sections || []).find((s) => s.heading === 'Tóm tắt cốt truyện khách quan')
+|| (page.sections || []).find((s) => s.heading === 'Chỉ mục sự kiện then chốt');
 summaryText = String(sec?.content || '').trim();
 if (!summaryText && page.intro) summaryText = String(page.intro).trim();
 } catch {
-// 解析失败也不丢这一幕：用原始文本兜底
+// Phân tích lỗi cũng không bỏ màn này: dùng văn bản gốc làm chốt chặn
 summaryText = String(markdown || '').replace(/^---[\s\S]*?---/, '').trim().slice(0, ARC_EPISODE_TEXT_BUDGET);
 }
 out.push({
@@ -76,7 +76,7 @@ out.sort((a, b) => a.startFloor - b.startFloor || a.endFloor - b.endFloor);
 return out;
 }
 
-// 已有归档页覆盖的楼层区间（按文件名区间算）。
+// Khoảng tầng đã được trang lưu trữ có sẵn bao phủ (tính theo khoảng trong tên file).
 export function listArcRanges(files) {
 const out = [];
 for (const relPath of Object.keys(files || {})) {
@@ -91,8 +91,8 @@ function isCoveredByArcs(episode, arcRanges) {
 return arcRanges.some((a) => episode.startFloor >= a.startFloor && episode.endFloor <= a.endFloor);
 }
 
-// 把未归档的幕按顺序切成卷：每卷 episodesPerArc 幕；尾部不满一卷的幕留在 pending 里等攒够。
-// 返回 { readyGroups: [{ episodes, startFloor, endFloor}], pendingEpisodes, archivedCount}。
+// Cắt các màn chưa lưu trữ theo thứ tự thành từng quyển: mỗi quyển episodesPerArc màn; các màn đuôi chưa đủ một quyển nằm trong pending chờ gom đủ.
+// Trả về { readyGroups: [{ episodes, startFloor, endFloor}], pendingEpisodes, archivedCount}.
 export function planArcGroups(files, { episodesPerArc = ARC_DEFAULT_EPISODES_PER_VOLUME} = {}) {
 const perArc = Math.max(2, Number(episodesPerArc) || ARC_DEFAULT_EPISODES_PER_VOLUME);
 const episodes = listEpisodePages(files);
@@ -117,14 +117,14 @@ totalEpisodes: episodes.length
 };
 }
 
-// 拼模板 ③ 的消息：{{custom_rules}} / {{arc_range}} / {{episodes_text}}。
-// 归档输出是散文（非 JSON），所以不加 response_format 约束。
+// Ghép thông điệp của mẫu ③: {{custom_rules}} / {{arc_range}} / {{episodes_text}}.
+// Đầu ra lưu trữ là văn xuôi (không phải JSON), nên không thêm ràng buộc response_format.
 export function buildArcMessages({ arcRange, episodes, settings}) {
 const tpl = settings?.prompts?.templates?.arc || DEFAULT_PROMPTS.arc;
-const customRules = (settings?.prompts?.customRules || '').trim() || '（无额外自定义约束）';
-const rangeText = `F${arcRange[0]}–F${arcRange[1]}（共 ${episodes.length} 幕）`;
+const customRules = (settings?.prompts?.customRules || '').trim() || '(không có ràng buộc tự định nghĩa bổ sung)';
+const rangeText = `F${arcRange[0]}–F${arcRange[1]} (gồm ${episodes.length} màn)`;
 const episodesText = episodes
-.map((ep, idx) => `### 第 ${idx + 1} 幕（F${ep.startFloor}–F${ep.endFloor}${ep.title ? ` · ${ep.title}` : ''}）\n${ep.summaryText || '（本幕无摘要）'}`)
+.map((ep, idx) => `### Màn thứ ${idx + 1} (F${ep.startFloor}–F${ep.endFloor}${ep.title ? ` · ${ep.title}` : ''})\n${ep.summaryText || '(màn này không có tóm tắt)'}`)
 .join('\n\n');
 const userContent = tpl
 .replaceAll('{{custom_rules}}', customRules)
@@ -133,7 +133,7 @@ const userContent = tpl
 return [{ role: 'user', content: userContent}];
 }
 
-// 清洗归档模型回文：去 <think> 推理段与 ``` 围栏，取正文。
+// Làm sạch văn trả về của model lưu trữ: bỏ đoạn suy luận <think> và rào ```, lấy thân văn.
 export function cleanArcText(rawText) {
 let s = String(rawText || '').trim();
 s = s.replace(/<(?:think|thinking)>[\s\S]*?<\/(?:think|thinking)>/gi, '').trim();
@@ -143,11 +143,11 @@ else if (/^```/i.test(s)) s = s.replace(/^```[^\n]*\n?/i, '').replace(/\s*```$/i
 return s;
 }
 
-// 生成一页整卷归档 Markdown：摘要是模型正文原样落库（不二次压缩），
-// 另附来源幕摘要清单，方便回查与重编。
+// Sinh một trang Markdown lưu trữ trọn quyển: tóm tắt là thân văn của model được ghi nguyên vào kho (không nén lần hai),
+// kèm danh sách các tóm tắt màn nguồn, tiện tra ngược và biên soạn lại.
 export function buildArcPageMarkdown({ startFloor, endFloor, summary, episodes}) {
 const cleanSummary = cleanArcText(summary);
-if (!cleanSummary) throw new Error('整卷归档内容为空，无法落库');
+if (!cleanSummary) throw new Error('Nội dung lưu trữ trọn quyển rỗng, không thể ghi vào kho');
 const title = makeArcTitle(startFloor, endFloor);
 return serializePageMarkdown({
 frontmatter: {
@@ -162,30 +162,30 @@ sources: (episodes || []).map((ep) => ep.relPath)
 intro: '',
 sections: [
 {
-heading: '整卷归档摘要',
+heading: 'Tóm tắt lưu trữ trọn quyển',
 locked: false,
 content: cleanSummary
 },
 {
-heading: '来源幕摘要',
+heading: 'Các màn nguồn',
 locked: false,
 content: formatSectionBullets((episodes || []).map((ep) => {
 const link = ep.title? `[[${ep.title}]]`: ep.relPath;
-return `${link}（F${ep.startFloor}–F${ep.endFloor}）`;
+return `${link} (F${ep.startFloor}–F${ep.endFloor})`;
 }))
 }
 ]
 });
 }
 
-// 编一卷：拼消息 -> 调模型 -> 落页。callModel 由调用方注入
-// （生产走 chatCompletion；单测注入 stub），签名 ({ messages}) => rawText。
+// Biên soạn một quyển: ghép thông điệp -> gọi model -> ghi trang. callModel do bên gọi tiêm vào
+// (môi trường thật đi qua chatCompletion; unit test tiêm stub), chữ ký ({ messages}) => rawText.
 export async function compileArcGroup({ group, settings, callModel}) {
-if (typeof callModel!== 'function') throw new Error('缺少副模型调用函数');
+if (typeof callModel!== 'function') throw new Error('Thiếu hàm gọi model phụ');
 const messages = buildArcMessages({ arcRange: [group.startFloor, group.endFloor], episodes: group.episodes, settings});
 const rawText = await callModel({ messages});
 const summary = cleanArcText(rawText);
-if (!summary) throw new Error(`整卷归档 F${group.startFloor}–F${group.endFloor} 模型返回为空`);
+if (!summary) throw new Error(`Lưu trữ trọn quyển F${group.startFloor}–F${group.endFloor} model trả về rỗng`);
 const relPath = makeArcRelPath(group.startFloor, group.endFloor);
 return {
 relPath,

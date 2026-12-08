@@ -1,15 +1,15 @@
-// 原生 <dialog closedby="any"> 工作台框架 + 无障碍 Tabs（focusgroup + 键盘导航 + hidden="until-found" + beforematch）
+// Khung bàn làm việc <dialog closedby="any"> gốc + Tabs hỗ trợ tiếp cận (focusgroup + điều hướng bàn phím + hidden="until-found" + beforematch)
 
 const CLOSE_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"/></svg>`;
 
 export const TAB_DEFS = [
-    { id: 'runner', label: '概览与调度' },
-    { id: 'wiki', label: 'Wiki 知识库' },
-    { id: 'api', label: 'API 连接' },
-    { id: 'prompts', label: '提示词与约束' },
-    { id: 'injection', label: '注入与透视' },
-    { id: 'review', label: '待审与时光机' },
-    { id: 'agent', label: '维护助手' }
+    { id: 'runner', label: 'Tổng quan & Điều phối' },
+    { id: 'wiki', label: 'Kho tri thức Wiki' },
+    { id: 'api', label: 'Kết nối API' },
+    { id: 'prompts', label: 'Prompt & Ràng buộc' },
+    { id: 'injection', label: 'Tiêm & Kính soi' },
+    { id: 'review', label: 'Chờ duyệt & Cỗ máy thời gian' },
+    { id: 'agent', label: 'Trợ lý bảo trì' }
 ];
 
 export function showToast(message, tone = 'default') {
@@ -21,7 +21,7 @@ export function showToast(message, tone = 'default') {
     el.setAttribute('aria-live', 'polite');
     if (tone && tone !== 'default') el.dataset.tone = tone;
     el.textContent = String(message || '');
-    // 关键：挂载到当前处于 Top Layer 的 <dialog open> 内部，防止被原生 showModal() 遮挡看不见！
+    // Mấu chốt: gắn vào bên trong <dialog open> đang ở Top Layer, tránh bị showModal() gốc che mất không thấy!
     const openDialog = document.querySelector('dialog.wc-workspace[open]');
     const host = openDialog || document.body;
     host.appendChild(el);
@@ -50,7 +50,7 @@ export class WorkspaceDialog {
         dialog.setAttribute('aria-labelledby', 'wc-workspace-title');
         dialog.setAttribute('data-wc-theme', this.settingsStore.get().theme || 'auto');
 
-        // 兼容兜底：不支持 closedby="any" 的 WebView 点击框外关闭
+        // Chốt chặn tương thích: WebView không hỗ trợ closedby="any" thì bấm ra ngoài để đóng
         if (!('closedBy' in HTMLDialogElement.prototype)) {
             dialog.addEventListener('click', (e) => {
                 if (e.target !== dialog) return;
@@ -66,7 +66,7 @@ export class WorkspaceDialog {
             });
         }
 
-        // 顶部栏
+        // Thanh trên cùng
         const header = document.createElement('header');
         header.className = 'wc-header';
 
@@ -78,14 +78,14 @@ export class WorkspaceDialog {
         title.textContent = 'ST-WikiCore';
         const meta = document.createElement('span');
         meta.className = 'wc-header-meta';
-        meta.textContent = '就绪';
+        meta.textContent = 'Sẵn sàng';
         this.headerMeta = meta;
         left.append(title, meta);
 
         const actions = document.createElement('div');
         actions.className = 'wc-header-actions';
 
-        // 主题三态切换按钮（自动 / 浅色 / 深色）
+        // Nút chuyển chủ đề ba trạng thái (tự động / sáng / tối)
         const themeBtn = document.createElement('button');
         themeBtn.type = 'button';
         themeBtn.className = 'wc-btn wc-btn-sm';
@@ -103,18 +103,18 @@ export class WorkspaceDialog {
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.className = 'wc-icon-btn';
-        closeBtn.setAttribute('aria-label', '关闭工作台');
+        closeBtn.setAttribute('aria-label', 'Đóng bàn làm việc');
         closeBtn.innerHTML = CLOSE_SVG;
         closeBtn.addEventListener('click', () => dialog.close());
 
         actions.append(themeBtn, closeBtn);
         header.append(left, actions);
 
-        // 无障碍 Tablist（带 focusgroup 与方向键兜底）
+        // Tablist hỗ trợ tiếp cận (kèm focusgroup và chốt chặn phím mũi tên)
         const tablist = document.createElement('div');
         tablist.className = 'wc-tablist';
         tablist.setAttribute('role', 'tablist');
-        tablist.setAttribute('aria-label', '工作台功能分区');
+        tablist.setAttribute('aria-label', 'Các phân khu chức năng của bàn làm việc');
         tablist.setAttribute('focusgroup', 'tablist nomemory');
 
         const body = document.createElement('div');
@@ -147,7 +147,7 @@ export class WorkspaceDialog {
             tablist.appendChild(tab);
             this.tabButtons.set(def.id, tab);
 
-            // 严禁在 [role="tabpanel"] 本身写 padding/border/bg，使用 .wc-panel-inner 子容器
+            // Tuyệt đối không viết padding/border/bg lên chính [role="tabpanel"], dùng container con .wc-panel-inner
             const panel = document.createElement('div');
             panel.id = `wc-panel-${def.id}`;
             panel.className = def.id === 'agent' ? 'wc-tabpanel wc-tabpanel-fill' : 'wc-tabpanel';
@@ -169,7 +169,7 @@ export class WorkspaceDialog {
             this.panelInners.set(def.id, inner);
         });
 
-        // 方向键导航兜底（ArrowLeft / ArrowRight / Home / End）
+        // Chốt chặn điều hướng phím mũi tên (ArrowLeft / ArrowRight / Home / End)
         tablist.addEventListener('keydown', (e) => {
             const ids = TAB_DEFS.map((d) => d.id);
             const curIdx = ids.indexOf(this.activeTab);
@@ -191,7 +191,7 @@ export class WorkspaceDialog {
 
     _syncThemeLabel() {
         const theme = this.settingsStore.get().theme || 'auto';
-        const labels = { auto: '主题：跟随系统', light: '主题：浅色', dark: '主题：深色' };
+        const labels = { auto: 'Chủ đề: theo hệ thống', light: 'Chủ đề: sáng', dark: 'Chủ đề: tối' };
         if (this.themeBtn) this.themeBtn.textContent = labels[theme] || labels.auto;
     }
 

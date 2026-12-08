@@ -1,16 +1,16 @@
-// 人物画像综合刷新器（Profile Synthesizer）：
-// 与逐批流式抽取彻底解耦——逐批写入只管忠实记录事件与原文，本组件定期或按需对活跃人物
-// 通读「旧画像 + 全量/近期已知事实（含归档页）+ 其他角色页里的双向关系 + 未回收伏笔」，
-// 整块重综合产出最新、无矛盾、无僵尸键的 4 个核心视图小节：
-//   1. ## 核心设定（长期身份、能力、师承、性格）
-//   2. ## 当前状态（严格 3–5 条此刻仍成立的现状，淘汰过期瞬时事件）
-//   3. ## 人际关系（基于最新互动重塑真实亲密度与阶段标签，与双向记录对齐）
-//   4. ## 未兑现约定（尚未兑现的古早/近期承诺独立保活，绝不被流水账冲掉）
+// Bộ làm mới tổng hợp hồ sơ nhân vật (Profile Synthesizer):
+// Tách rời hoàn toàn khỏi trích xuất dòng chảy theo từng lô —— ghi theo lô chỉ lo ghi trung thực sự kiện và nguyên văn; thành phần này định kỳ hoặc theo yêu cầu, với các nhân vật đang hoạt động,
+// đọc trọn "hồ sơ cũ + sự thật đã biết toàn bộ/gần đây (gồm trang lưu trữ) + quan hệ hai chiều trên trang nhân vật khác + phục bút chưa thu hồi",
+// tổng hợp lại cả khối để cho ra 4 tiểu mục góc nhìn cốt lõi mới nhất, không mâu thuẫn, không khóa xác sống:
+//   1. ## Thiết lập cốt lõi (thân phận dài hạn, năng lực, sư thừa, tính cách)
+//   2. ## Trạng thái hiện tại (nghiêm ngặt 3–5 mục hiện trạng vẫn còn đúng lúc này, loại bỏ sự kiện tức thời đã hết hạn)
+//   3. ## Quan hệ nhân vật (dựa trên tương tác mới nhất để định hình lại độ thân thiết thực và nhãn giai đoạn, khớp với ghi chép hai chiều)
+//   4. ## Ước hẹn chưa thực hiện (lời hứa xa xưa/gần đây chưa thực hiện được giữ sống độc lập, tuyệt không bị nhật ký dòng chảy cuốn trôi)
 //
-// 安全约束：
-// - 绝不删改 ## 已知事实、## 秘密、## 认知边界、## 非事实记录 及 *-archive.md；
-// - 严守整页锁（locked）与小节锁（locked_sections）；
-// - 由 CompileJobQueue.runProfileSynthesisPass 以独立 commit（source: 'profile-sync'）落库，随时可回滚。
+// Ràng buộc an toàn:
+// - Tuyệt không xóa sửa ## Sự thật đã biết, ## Bí mật, ## Ranh giới nhận thức, ## Ghi chép phi sự thật và *-archive.md;
+// - Tuân thủ nghiêm khóa cả trang (locked) và khóa tiểu mục (locked_sections);
+// - Do CompileJobQueue.runProfileSynthesisPass ghi vào kho bằng một commit độc lập (source: 'profile-sync'), có thể khôi phục bất cứ lúc nào.
 
 import {
     ensureSection,
@@ -24,46 +24,47 @@ import {
 import { repairTruncatedJson } from './extractor.js';
 import { VALID_ENTITY_STATUSES, canonicalStateField } from './merger.js';
 
-export const PROFILE_SYNTH_SYSTEM_PROMPT = `你是长线角色扮演知识库的人物档案整理官。
-基于该角色的历史事实、近期互动、他人对TA的最新关系记录与未回收伏笔，重写该角色截至最新楼层的综合画像。
+export const PROFILE_SYNTH_SYSTEM_PROMPT = `Bạn là viên quan chỉnh lý hồ sơ nhân vật cho kho tri thức nhập vai trường kỳ.
+Dựa trên sự thật lịch sử, tương tác gần đây của nhân vật này, ghi chép quan hệ mới nhất của người khác đối với họ và các phục bút chưa thu hồi, hãy viết lại hồ sơ tổng hợp của nhân vật tính tới tầng mới nhất.
+Toàn bộ nội dung viết bằng tiếng Việt; tên riêng giữ đúng như trong dữ liệu.
 
-仅输出单个合法 JSON 对象，不附加解释或多余文字：
+Chỉ xuất một đối tượng JSON hợp lệ duy nhất, không kèm giải thích hay chữ thừa:
 {
   "status": "alive | dead | missing | sealed",
-  "summary": "不超过50字的人物定位简介，体现最新核心身份",
+  "summary": "giới thiệu định vị nhân vật không quá 50 chữ, thể hiện thân phận cốt lõi mới nhất",
   "core_profile": [
-    "长期有效的身份、出身、能力、师承或性格设定，3-6条"
+    "thiết lập thân phận, xuất thân, năng lực, sư thừa hoặc tính cách có hiệu lực lâu dài, 3-6 mục"
   ],
   "current_state": [
     {
-      "field": "状态 | 身体状况 | 所在地 | 目标 | 进度",
-      "value": "截至最新楼层此刻仍成立的持续性现状",
+      "field": "Trạng thái | Thể trạng | Vị trí | Mục tiêu | Tiến độ",
+      "value": "hiện trạng mang tính duy trì vẫn còn đúng lúc này tính tới tầng mới nhất",
       "floor": 100
     }
   ],
   "relations": [
     {
-      "target": "对方角色正名",
-      "stage": "简短关系阶段标签，如亲密、挚友、师徒、宿敌",
-      "value": "综合最新互动后的当下真实关系与相处模式",
+      "target": "tên chính của nhân vật đối phương",
+      "stage": "nhãn giai đoạn quan hệ ngắn gọn, vd. thân mật, tri kỷ, sư đồ, kình địch",
+      "value": "quan hệ thực tế và kiểu tương tác hiện tại sau khi tổng hợp các tương tác mới nhất",
       "floor": 100
     }
   ],
   "open_promises": [
     {
-      "text": "尚未兑现的小约定、长期承诺或未结人情，写明涉及对象与具体内容",
+      "text": "ước hẹn nhỏ, lời hứa dài hạn hoặc ân tình chưa trả còn chưa thực hiện, ghi rõ đối tượng liên quan và nội dung cụ thể",
       "floor": 20
     }
   ]
 }
 
-规则：
-1. 只依据给出的事实综合，不编造未发生的剧情。
-2. status 严格四选一，禁止写剧情长句。
-3. current_state 最多 5 条，每个 field 最多 1 条；已结束的行程、脱离的危机或一时情绪必须淘汰。
-4. relations 反映最新楼层的真实关系，参考对方页记录保持双向一致。
-5. open_promises 保留尚未兑现的古早与近期约定并标原始楼层，已兑现或取消的一律剔除。
-6. 多人在场事件中的战绩、次数或约定计数须核对主语，严禁把他人进度写入当前角色。`;
+Quy tắc:
+1. Chỉ tổng hợp dựa trên sự thật được cung cấp, không bịa cốt truyện chưa xảy ra.
+2. status nghiêm ngặt chọn một trong bốn, cấm viết câu cốt truyện dài.
+3. current_state tối đa 5 mục, mỗi field tối đa 1 mục; hành trình đã kết thúc, nguy cơ đã thoát hoặc cảm xúc nhất thời phải loại bỏ.
+4. relations phản ánh quan hệ thực ở tầng mới nhất, tham khảo ghi chép trên trang đối phương để giữ nhất quán hai chiều.
+5. open_promises giữ các ước hẹn xa xưa và gần đây chưa thực hiện kèm tầng gốc, cái đã thực hiện hoặc đã hủy thì loại bỏ hết.
+6. Thành tích, số lần hoặc số đếm ước hẹn trong sự kiện nhiều người có mặt phải đối chiếu chủ ngữ, tuyệt đối không ghi tiến độ của người khác vào nhân vật hiện tại.`;
 
 function extractFloorNumber(line) {
     const s = String(line || '');
@@ -79,20 +80,20 @@ export function archivePathForCharacter(relPath) {
     return String(relPath || '').replace(/\.md$/, '-archive.md');
 }
 
-/** 诊断人物页是否存在“画像陈旧/脏状态”问题，便于 UI 展示待刷新提示与自动排序。 */
+/** Chẩn đoán trang nhân vật có vấn đề "hồ sơ cũ/trạng thái bẩn" hay không, để UI hiển thị gợi ý cần làm mới và tự sắp xếp. */
 export function inspectCharacterProfileHealth(relPath, files = {}) {
     const md = files[relPath];
     if (!md || !relPath.startsWith('wiki/characters/') || relPath.endsWith('-archive.md')) return null;
     const page = parsePageMarkdown(md);
     if (page.frontmatter.category !== 'character') return null;
 
-    const factSec = page.sections.find((s) => s.heading === '已知事实');
+    const factSec = page.sections.find((s) => s.heading === 'Sự thật đã biết');
     const mainFacts = factSec ? parseSectionBullets(factSec.content || '') : [];
     const arcMd = files[archivePathForCharacter(relPath)];
     let arcFacts = [];
     if (arcMd) {
         const arcPage = parsePageMarkdown(arcMd);
-        const arcSec = arcPage.sections.find((s) => s.heading === '归档事实') || arcPage.sections[0];
+        const arcSec = arcPage.sections.find((s) => s.heading === 'Sự thật lưu trữ') || arcPage.sections[0];
         arcFacts = arcSec ? parseSectionBullets(arcSec.content || '') : [];
     }
     const allFacts = [...arcFacts, ...mainFacts];
@@ -102,27 +103,27 @@ export function inspectCharacterProfileHealth(relPath, files = {}) {
     const problems = [];
     const rawStatus = String(page.frontmatter.status || '').trim().toLowerCase();
     if (rawStatus && !VALID_ENTITY_STATUSES.has(rawStatus)) {
-        problems.push('status 字段含非枚举剧情脏文案');
+        problems.push('trường status chứa câu cốt truyện bẩn ngoài enum');
     }
-    const coreSec = page.sections.find((s) => s.heading === '核心设定');
+    const coreSec = page.sections.find((s) => s.heading === 'Thiết lập cốt lõi');
     const coreBullets = coreSec ? parseSectionBullets(coreSec.content || '') : [];
     if (allFacts.length >= 5 && coreBullets.length === 0) {
-        problems.push('核心设定为空');
+        problems.push('Thiết lập cốt lõi đang trống');
     }
-    const stateSec = page.sections.find((s) => s.heading === '当前状态');
+    const stateSec = page.sections.find((s) => s.heading === 'Trạng thái hiện tại');
     const stateBullets = stateSec ? parseSectionBullets(stateSec.content || '') : [];
     if (stateBullets.length > 5) {
-        problems.push(`当前状态堆积 ${stateBullets.length} 条僵尸键`);
+        problems.push(`Trạng thái hiện tại chồng chất ${stateBullets.length} khóa xác sống`);
     } else if (stateBullets.some((b) => /^(?:status|state|form|identity)\s*[：:]/i.test(b))) {
-        problems.push('当前状态含英文未归一旧键');
+        problems.push('Trạng thái hiện tại còn khóa cũ tiếng Anh chưa chuẩn hóa');
     }
-    const relSec = page.sections.find((s) => s.heading === '人际关系');
+    const relSec = page.sections.find((s) => s.heading === 'Quan hệ nhân vật');
     const relBullets = relSec ? parseSectionBullets(relSec.content || '') : [];
     const synthesizedThrough = Number(page.frontmatter.extra?.synthesized_through || 0);
     const recentlySynthesized = synthesizedThrough > 0 && (maxFloor - synthesizedThrough < 60);
 
-    // 仅在「尚未做过综合刷新」或「自上次综合刷新后又推进了 >=60 楼」时才检测关系滞后；
-    // 且进一步核对：只有该关系对象在停滞楼层之后仍在本角色事实里出现过，才算真正漏更（避免长期未登场的老熟人反复误报）。
+    // Chỉ kiểm tra quan hệ lạc hậu khi "chưa từng làm mới tổng hợp" hoặc "từ lần làm mới tổng hợp trước đã tiến thêm >=60 tầng";
+    // và đối chiếu thêm: chỉ khi đối tượng quan hệ vẫn xuất hiện trong sự thật của nhân vật này sau tầng bị đứng lại mới tính là thật sự sót cập nhật (tránh báo nhầm lặp lại với người quen cũ lâu không xuất hiện).
     if (!recentlySynthesized) {
         const staleRelCount = relBullets.filter((b) => {
             const f = extractFloorNumber(b);
@@ -131,7 +132,7 @@ export function inspectCharacterProfileHealth(relPath, files = {}) {
             if (!tm) return true;
             const targetName = tm[1].trim();
             if (!targetName) return true;
-            // 若该目标在 f 楼之后从未在本页/归档事实里再出现，说明两人确实久未碰面，不视为过时
+            // Nếu đối tượng này sau tầng f không còn xuất hiện lại trong sự thật của trang/lưu trữ, nghĩa là hai người thật sự lâu không gặp, không coi là lạc hậu
             const seenLater = allFacts.some((fact) => {
                 const ff = extractFloorNumber(fact);
                 return ff > f + 20 && fact.includes(targetName);
@@ -139,7 +140,7 @@ export function inspectCharacterProfileHealth(relPath, files = {}) {
             return seenLater;
         }).length;
         if (staleRelCount > 0) {
-            problems.push(`${staleRelCount} 条人际关系落后超 120 楼`);
+            problems.push(`${staleRelCount} mục quan hệ nhân vật lạc hậu quá 120 tầng`);
         }
     }
 
@@ -156,7 +157,7 @@ export function inspectCharacterProfileHealth(relPath, files = {}) {
     };
 }
 
-/** 列出适合执行画像综合刷新的候选角色（按脏污度 + 事实活跃度排序）。 */
+/** Liệt kê các nhân vật ứng viên phù hợp để làm mới tổng hợp hồ sơ (sắp theo mức độ bẩn + mức hoạt động của sự thật). */
 export function listSynthesisCandidates(files = {}, { minFacts = 4, onlyStale = false, maxCharacters = 20 } = {}) {
     const list = [];
     for (const relPath of Object.keys(files || {})) {
@@ -177,24 +178,24 @@ export function listSynthesisCandidates(files = {}, { minFacts = 4, onlyStale = 
     return maxCharacters > 0 ? list.slice(0, maxCharacters) : list;
 }
 
-/** 收集单个角色的完整综合上下文（旧画像 + 归档与近期事实 + 其他角色页对TA的双向关系 + 相关未回收伏笔）。 */
+/** Thu thập toàn bộ ngữ cảnh tổng hợp của một nhân vật (hồ sơ cũ + sự thật lưu trữ và gần đây + quan hệ hai chiều của trang nhân vật khác về họ + phục bút chưa thu hồi liên quan). */
 export function collectCharacterSynthesisContext(relPath, files = {}, { headFacts = 8, tailFacts = 36 } = {}) {
     const md = files[relPath];
-    if (!md) throw new Error(`找不到人物页：${relPath}`);
+    if (!md) throw new Error(`Không tìm thấy trang nhân vật: ${relPath}`);
     const page = parsePageMarkdown(md);
     const title = page.frontmatter.title || relPath;
     const aliases = page.frontmatter.aliases || [];
     const nameTokens = Array.from(new Set([title, ...aliases].map((x) => String(x || '').trim()).filter((x) => x.length >= 1)));
 
-    // 1. 合并归档页与主页面的全部已知事实，按楼层升序排列
+    // 1. Gộp toàn bộ sự thật đã biết của trang lưu trữ và trang chính, sắp theo tầng tăng dần
     const arcMd = files[archivePathForCharacter(relPath)];
     const arcFacts = [];
     if (arcMd) {
         const arcPage = parsePageMarkdown(arcMd);
-        const arcSec = arcPage.sections.find((s) => s.heading === '归档事实') || arcPage.sections[0];
+        const arcSec = arcPage.sections.find((s) => s.heading === 'Sự thật lưu trữ') || arcPage.sections[0];
         if (arcSec) arcFacts.push(...parseSectionBullets(arcSec.content || ''));
     }
-    const factSec = page.sections.find((s) => s.heading === '已知事实');
+    const factSec = page.sections.find((s) => s.heading === 'Sự thật đã biết');
     const mainFacts = factSec ? parseSectionBullets(factSec.content || '') : [];
     const seenFact = new Set();
     const allFacts = [];
@@ -206,7 +207,7 @@ export function collectCharacterSynthesisContext(relPath, files = {}, { headFact
     }
     allFacts.sort((a, b) => (a.floor || 999999) - (b.floor || 999999));
 
-    // 头尾采样 + 中段高信号转折保活（约定/关系转折/重大状态变动）+ 长中段等距抽样兜底，避免长线中段关键转折被漏掉
+    // Lấy mẫu đầu đuôi + giữ sống bước ngoặt tín hiệu cao ở đoạn giữa (ước hẹn/bước ngoặt quan hệ/biến động trạng thái lớn) + lấy mẫu cách đều làm chốt chặn cho đoạn giữa dài, tránh sót bước ngoặt then chốt ở giữa mạch dài
     let sampledFacts;
     if (allFacts.length <= headFacts + tailFacts + 6) {
         sampledFacts = allFacts;
@@ -215,11 +216,13 @@ export function collectCharacterSynthesisContext(relPath, files = {}, { headFact
         const tail = allFacts.slice(-tailFacts);
         const middle = allFacts.slice(headFacts, allFacts.length - tailFacts);
         const keyMiddleRe = /约定|承诺|答应|保证|赌约|欠|约好|下次|拜师|同意书|决裂|和解|同居|搬|表白|亲吻|订婚|结婚|结盟|背叛|仇敌|身亡|去世|失踪|重伤|突破|晋升|离开|解除|真相|秘密|坦白|道歉/;
+        // Mốc then chốt tiếng Việt (khớp nguyên từ, không phân biệt hoa thường)
+        const keyMiddleViRe = /(?<![\p{L}])(?:ước hẹn|hẹn|hứa|lời hứa|đồng ý|bảo đảm|cam kết|cá cược|nợ|lần sau|bái sư|giấy đồng ý|đoạn tuyệt|hòa giải|sống chung|dọn đến|chuyển đi|tỏ tình|thổ lộ|hôn|đính hôn|kết hôn|thành thân|kết minh|liên minh|phản bội|kẻ thù|cừu địch|tử vong|qua đời|chết|mất tích|trọng thương|đột phá|tấn thăng|thăng cấp|rời đi|giải trừ|hủy bỏ|chân tướng|sự thật|bí mật|thú nhận|xin lỗi)(?![\p{L}])/iu;
         const pickedSet = new Set();
-        const keyMiddle = middle.filter((f) => keyMiddleRe.test(f.text)).slice(-16);
+        const keyMiddle = middle.filter((f) => keyMiddleRe.test(f.text) || keyMiddleViRe.test(f.text)).slice(-16);
         for (const f of keyMiddle) pickedSet.add(f);
 
-        // 若中段跨度超过 24 条，按等距均匀补抽最多 6 条里程碑覆盖无显式关键词的剧情过渡
+        // Nếu đoạn giữa dài quá 24 mục, lấy bù cách đều tối đa 6 mốc để phủ các đoạn chuyển cốt truyện không có từ khóa tường minh
         if (middle.length > 24) {
             const stride = Math.max(1, Math.floor(middle.length / 6));
             for (let i = Math.floor(stride / 2); i < middle.length && pickedSet.size < 22; i += stride) {
@@ -230,29 +233,29 @@ export function collectCharacterSynthesisContext(relPath, files = {}, { headFact
         sampledFacts = [...head, ...mergedMiddle, ...tail];
     }
 
-    // 2. 收集其他人物页中对本角色的「人际关系」双向参考
+    // 2. Thu thập tham chiếu hai chiều "Quan hệ nhân vật" về nhân vật này trên các trang nhân vật khác
     const incomingRelations = [];
     for (const [otherPath, otherMd] of Object.entries(files || {})) {
         if (otherPath === relPath || !otherPath.startsWith('wiki/characters/') || !otherPath.endsWith('.md') || otherPath.endsWith('-archive.md')) continue;
         const otherPage = parsePageMarkdown(otherMd);
         const otherTitle = otherPage.frontmatter.title || otherPath;
-        const relSec = otherPage.sections.find((s) => s.heading === '人际关系');
+        const relSec = otherPage.sections.find((s) => s.heading === 'Quan hệ nhân vật');
         if (!relSec) continue;
         for (const b of parseSectionBullets(relSec.content || '')) {
             const clean = stripCiteTail(b);
-            if (nameTokens.some((tok) => clean.includes(`[[${tok}]]`) || clean.startsWith(`${tok}：`))) {
-                incomingRelations.push(`「${otherTitle}」眼中的「${title}」：${clean}`);
+            if (nameTokens.some((tok) => clean.includes(`[[${tok}]]`) || clean.startsWith(`${tok}:`))) {
+                incomingRelations.push(`Góc nhìn của "${otherTitle}" về "${title}": ${clean}`);
             }
         }
     }
 
-    // 3. 收集全局未回收伏笔中与本角色相关的条目
+    // 3. Thu thập các mục phục bút chưa thu hồi toàn cục có liên quan tới nhân vật này
     const relatedLoops = [];
     const fsMd = files['wiki/_meta/foreshadowing.md'];
     if (fsMd) {
         try {
             const fsPage = parsePageMarkdown(fsMd);
-            const openSec = fsPage.sections.find((s) => s.heading === '未回收伏笔');
+            const openSec = fsPage.sections.find((s) => s.heading === 'Phục bút chưa thu hồi');
             for (const b of parseSectionBullets(openSec?.content || '')) {
                 const clean = stripCiteTail(b);
                 if (nameTokens.some((tok) => clean.includes(tok))) {
@@ -265,7 +268,7 @@ export function collectCharacterSynthesisContext(relPath, files = {}, { headFact
     const sectionText = (heading) => {
         const sec = page.sections.find((s) => s.heading === heading);
         const bullets = sec ? parseSectionBullets(sec.content || '').map(stripCiteTail) : [];
-        return bullets.length ? bullets.map((b) => `- ${b}`).join('\n') : '（空）';
+        return bullets.length ? bullets.map((b) => `- ${b}`).join('\n') : '(trống)';
     };
 
     const maxFloor = Math.max(
@@ -282,10 +285,10 @@ export function collectCharacterSynthesisContext(relPath, files = {}, { headFact
         totalFacts: allFacts.length,
         currentSummary: page.frontmatter.summary || '',
         currentStatus: page.frontmatter.status || 'alive',
-        existingCore: sectionText('核心设定'),
-        existingState: sectionText('当前状态'),
-        existingRelations: sectionText('人际关系'),
-        existingPromises: sectionText('未兑现约定'),
+        existingCore: sectionText('Thiết lập cốt lõi'),
+        existingState: sectionText('Trạng thái hiện tại'),
+        existingRelations: sectionText('Quan hệ nhân vật'),
+        existingPromises: sectionText('Ước hẹn chưa thực hiện'),
         sampledFacts,
         incomingRelations,
         relatedLoops
@@ -295,17 +298,17 @@ export function collectCharacterSynthesisContext(relPath, files = {}, { headFact
 export function buildSynthesisMessages(ctx, settings = null) {
     const customRules = (settings?.prompts?.customRules || '').trim();
     const userParts = [
-        `请综合整理人物【${ctx.title}】的最新档案。别名：${ctx.aliases.join('、') || '无'}；最新楼层：F${ctx.maxFloor}；相关事实共 ${ctx.totalFacts} 条。`,
-        customRules ? `## 自定义编译纪律\n${customRules}` : '',
-        `## 现有旧档案\n- 旧简介：${ctx.currentSummary || '空'}\n- 旧 status：${ctx.currentStatus}\n### 旧核心设定\n${ctx.existingCore}\n### 旧当前状态\n${ctx.existingState}\n### 旧人际关系\n${ctx.existingRelations}\n### 旧未兑现约定\n${ctx.existingPromises}`,
+        `Hãy tổng hợp chỉnh lý hồ sơ mới nhất của nhân vật [${ctx.title}]. Biệt danh: ${ctx.aliases.join(', ') || 'không có'}; tầng mới nhất: F${ctx.maxFloor}; tổng cộng ${ctx.totalFacts} sự thật liên quan.`,
+        customRules ? `## Kỷ luật biên soạn tự định nghĩa\n${customRules}` : '',
+        `## Hồ sơ cũ hiện có\n- Giới thiệu cũ: ${ctx.currentSummary || 'trống'}\n- status cũ: ${ctx.currentStatus}\n### Thiết lập cốt lõi cũ\n${ctx.existingCore}\n### Trạng thái hiện tại cũ\n${ctx.existingState}\n### Quan hệ nhân vật cũ\n${ctx.existingRelations}\n### Ước hẹn chưa thực hiện cũ\n${ctx.existingPromises}`,
         ctx.incomingRelations.length
-            ? `## 其他角色页对【${ctx.title}】的最新关系记录\n${ctx.incomingRelations.map((x) => `- ${x}`).join('\n')}`
+            ? `## Ghi chép quan hệ mới nhất của các trang nhân vật khác về [${ctx.title}]\n${ctx.incomingRelations.map((x) => `- ${x}`).join('\n')}`
             : '',
         ctx.relatedLoops.length
-            ? `## 涉及【${ctx.title}】的未回收伏笔\n${ctx.relatedLoops.map((x) => `- ${x}`).join('\n')}`
+            ? `## Phục bút chưa thu hồi liên quan tới [${ctx.title}]\n${ctx.relatedLoops.map((x) => `- ${x}`).join('\n')}`
             : '',
-        `## 按时间顺序排列的已知事实（${ctx.sampledFacts.length}/${ctx.totalFacts} 条）\n${ctx.sampledFacts.map((f) => `- ${f.text}`).join('\n') || '暂无事实'}`,
-        `基于截至 F${ctx.maxFloor} 的全部依据输出单个合法 JSON 对象。`
+        `## Sự thật đã biết theo trình tự thời gian (${ctx.sampledFacts.length}/${ctx.totalFacts} mục)\n${ctx.sampledFacts.map((f) => `- ${f.text}`).join('\n') || 'Chưa có sự thật nào'}`,
+        `Dựa trên toàn bộ căn cứ tính tới F${ctx.maxFloor}, xuất một đối tượng JSON hợp lệ duy nhất.`
     ].filter(Boolean);
 
     return [
@@ -317,7 +320,7 @@ export function buildSynthesisMessages(ctx, settings = null) {
 export function parseSynthesisResult(rawText, fallbackMaxFloor = 0) {
     const obj = typeof rawText === 'string' ? repairTruncatedJson(rawText) : rawText;
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-        throw new Error('人物画像综合刷新返回的 JSON 不合法');
+        throw new Error('JSON trả về từ lần làm mới tổng hợp hồ sơ nhân vật không hợp lệ');
     }
     const rawStatus = String(obj.status || 'alive').trim().toLowerCase();
     const status = VALID_ENTITY_STATUSES.has(rawStatus) ? rawStatus : 'alive';
@@ -327,19 +330,19 @@ export function parseSynthesisResult(rawText, fallbackMaxFloor = 0) {
         ? obj.core_profile.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 8)
         : [];
 
-    // 当前状态按标准槽位去重，最多 5 条，确保彻底消灭僵尸键
+    // Trạng thái hiện tại khử trùng theo slot chuẩn, tối đa 5 mục, bảo đảm diệt sạch khóa xác sống
     const stateByField = new Map();
     for (const item of Array.isArray(obj.current_state) ? obj.current_state : []) {
         if (!item || typeof item !== 'object') continue;
         const val = String(item.value || '').trim();
         if (!val) continue;
-        const field = canonicalStateField(item.field || '状态');
+        const field = canonicalStateField(item.field || 'Trạng thái');
         const floor = Math.max(0, Math.floor(Number(item.floor) || fallbackMaxFloor || 0));
         stateByField.set(field, { field, value: val, floor });
     }
     const current_state = Array.from(stateByField.values()).slice(0, 5);
 
-    // 人际关系按 target 去重
+    // Quan hệ nhân vật khử trùng theo target
     const relByTarget = new Map();
     for (const item of Array.isArray(obj.relations) ? obj.relations : []) {
         if (!item || typeof item !== 'object') continue;
@@ -352,7 +355,7 @@ export function parseSynthesisResult(rawText, fallbackMaxFloor = 0) {
     }
     const relations = Array.from(relByTarget.values());
 
-    // 未兑现约定去重
+    // Khử trùng ước hẹn chưa thực hiện
     const seenProm = new Set();
     const open_promises = [];
     for (const item of Array.isArray(obj.open_promises) ? obj.open_promises : []) {
@@ -366,7 +369,7 @@ export function parseSynthesisResult(rawText, fallbackMaxFloor = 0) {
     return { status, summary, core_profile, current_state, relations, open_promises };
 }
 
-/** 纯函数：将综合刷新结果安全应用到目标人物页（严守整页锁与小节锁，绝不碰已知事实与归档页）。 */
+/** Hàm thuần: áp kết quả làm mới tổng hợp an toàn vào trang nhân vật đích (tuân thủ nghiêm khóa cả trang và khóa tiểu mục, tuyệt không động tới sự thật đã biết và trang lưu trữ). */
 export function applySynthesisToPage(oldMarkdown, synth, { maxFloor = 0 } = {}) {
     const page = parsePageMarkdown(oldMarkdown);
     if (isPageLocked(page)) {
@@ -388,43 +391,43 @@ export function applySynthesisToPage(oldMarkdown, synth, { maxFloor = 0 } = {}) 
         page.frontmatter.extra.synthesized_through = String(maxFloor);
     }
 
-    if (synth.core_profile.length > 0 && !isSectionLocked(page, '核心设定')) {
-        const sec = ensureSection(page, '核心设定');
+    if (synth.core_profile.length > 0 && !isSectionLocked(page, 'Thiết lập cốt lõi')) {
+        const sec = ensureSection(page, 'Thiết lập cốt lõi');
         sec.content = formatSectionBullets(synth.core_profile);
-        updatedSections.push('核心设定');
+        updatedSections.push('Thiết lập cốt lõi');
     }
 
-    if (synth.current_state.length > 0 && !isSectionLocked(page, '当前状态')) {
-        const sec = ensureSection(page, '当前状态');
-        const lines = synth.current_state.map((s) => `${s.field}：${s.value}${s.floor > 0 ? `（F${s.floor}）` : ''}`);
+    if (synth.current_state.length > 0 && !isSectionLocked(page, 'Trạng thái hiện tại')) {
+        const sec = ensureSection(page, 'Trạng thái hiện tại');
+        const lines = synth.current_state.map((s) => `${s.field}: ${s.value}${s.floor > 0 ? ` (F${s.floor})` : ''}`);
         sec.content = formatSectionBullets(lines);
-        updatedSections.push('当前状态');
+        updatedSections.push('Trạng thái hiện tại');
     }
 
-    if (synth.relations.length > 0 && !isSectionLocked(page, '人际关系')) {
-        const sec = ensureSection(page, '人际关系');
+    if (synth.relations.length > 0 && !isSectionLocked(page, 'Quan hệ nhân vật')) {
+        const sec = ensureSection(page, 'Quan hệ nhân vật');
         const lines = synth.relations.map((r) => {
-            const stagePrefix = r.stage ? `【${r.stage}】` : '';
-            return `[[${r.target}]]：${stagePrefix}${r.value}${r.floor > 0 ? `（F${r.floor}）` : ''}`;
+            const stagePrefix = r.stage ? `[${r.stage}] ` : '';
+            return `[[${r.target}]]: ${stagePrefix}${r.value}${r.floor > 0 ? ` (F${r.floor})` : ''}`;
         });
         sec.content = formatSectionBullets(lines);
-        updatedSections.push('人际关系');
+        updatedSections.push('Quan hệ nhân vật');
     }
 
-    if (!isSectionLocked(page, '未兑现约定')) {
-        const existingSec = page.sections.find((s) => s.heading === '未兑现约定');
+    if (!isSectionLocked(page, 'Ước hẹn chưa thực hiện')) {
+        const existingSec = page.sections.find((s) => s.heading === 'Ước hẹn chưa thực hiện');
         if (synth.open_promises.length > 0) {
-            const sec = ensureSection(page, '未兑现约定');
+            const sec = ensureSection(page, 'Ước hẹn chưa thực hiện');
             const lines = synth.open_promises.map((p) => {
                 const hasFloorTag = /^\[F\d+\]/.test(p.text);
                 return hasFloorTag || p.floor <= 0 ? p.text : `[F${p.floor}] ${p.text}`;
             });
             sec.content = formatSectionBullets(lines);
-            updatedSections.push('未兑现约定');
+            updatedSections.push('Ước hẹn chưa thực hiện');
         } else if (existingSec && existingSec.content.trim()) {
-            // 模型明确确认已全部兑现时清空旧约定
+            // Khi model xác nhận rõ đã thực hiện hết thì xóa các ước hẹn cũ
             existingSec.content = '';
-            updatedSections.push('未兑现约定');
+            updatedSections.push('Ước hẹn chưa thực hiện');
         }
     }
 
@@ -435,9 +438,9 @@ export function applySynthesisToPage(oldMarkdown, synth, { maxFloor = 0 } = {}) 
     };
 }
 
-/** 刷新单个角色画像（callModel 由调用方注入，便于生产与单测解耦）。 */
+/** Làm mới hồ sơ của một nhân vật (callModel do bên gọi tiêm vào, để tách rời môi trường thật và unit test). */
 export async function synthesizeCharacterProfile({ relPath, files, settings, callModel }) {
-    if (typeof callModel !== 'function') throw new Error('缺少副模型调用函数');
+    if (typeof callModel !== 'function') throw new Error('Thiếu hàm gọi model phụ');
     const ctx = collectCharacterSynthesisContext(relPath, files);
     const messages = buildSynthesisMessages(ctx, settings);
     const rawText = await callModel({ messages, context: ctx });

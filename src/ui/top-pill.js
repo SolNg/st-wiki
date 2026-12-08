@@ -1,23 +1,23 @@
-// 入口挂载器：
-// 1. 稳定挂载至酒馆左下角魔棒菜单 (#extensionsMenu)，零入侵顶栏且与任何 QR 美化插件无冲突；
-// 2. 自动兼容原生 #qr--bar（仅在 #qr--bar 可见时挂载，不强行撑开被“QR 助手”隐藏的原生条）；
-// 3. 提供 registerNativeQuickReply() 将 /wikicore 写入 window.quickReplyApi，无缝显示在“QR 助手”美化菜单中！
+// Bộ gắn lối vào:
+// 1. Gắn ổn định vào menu đũa phép góc dưới trái của Tavern (#extensionsMenu), không xâm lấn thanh trên và không xung đột với bất kỳ plugin làm đẹp QR nào;
+// 2. Tự tương thích #qr--bar gốc (chỉ gắn khi #qr--bar đang hiển thị, không cố bung thanh gốc đã bị "trợ lý QR" ẩn đi);
+// 3. Cung cấp registerNativeQuickReply() ghi /wikicore vào window.quickReplyApi, hiển thị liền mạch trong menu làm đẹp của "trợ lý QR"!
 
 export function registerNativeQuickReply() {
     if (typeof window === 'undefined') {
-        return { ok: false, reason: '非浏览器环境' };
+        return { ok: false, reason: 'Môi trường không phải trình duyệt' };
     }
     const qrApi = window.quickReplyApi;
     if (!qrApi) {
-        return { ok: false, reason: '未检测到酒馆 Quick Reply 插件（可在任意 QR 按钮手动填入命令 /wikicore）' };
+        return { ok: false, reason: 'Không phát hiện plugin Quick Reply của Tavern (có thể tự điền lệnh /wikicore vào một nút QR bất kỳ)' };
     }
 
     const SET_NAME = 'ST-WikiCore';
-    const LABEL = '打开 WikiCore';
+    const LABEL = 'Mở WikiCore';
     const CMD = '/wikicore';
 
     try {
-        // 1. 优先尝试添加到当前已有的第一个全局 QR Set（这样立即出现在 QR 助手的菜单栏里！）
+        // 1. Ưu tiên thử thêm vào QR Set toàn cục đầu tiên hiện có (như vậy xuất hiện ngay trên thanh menu của trợ lý QR!)
         let targetSet = '';
         if (typeof qrApi.listGlobalSets === 'function') {
             const globals = qrApi.listGlobalSets() || [];
@@ -33,37 +33,37 @@ export function registerNativeQuickReply() {
             targetSet = SET_NAME;
         }
         if (!targetSet) {
-            return { ok: false, reason: '未找到可用的 QR 集合，请先在快速回复新建一个集合后重试，或手动添加命令 /wikicore' };
+            return { ok: false, reason: 'Không tìm thấy tập QR khả dụng, hãy tạo một tập trong Quick Reply trước rồi thử lại, hoặc tự thêm lệnh /wikicore' };
         }
 
-        // 检查是否已存在同名 QR，避免重复创建
+        // Kiểm tra đã có QR cùng tên chưa, tránh tạo trùng
         const existing = typeof qrApi.getQrByLabel === 'function' ? qrApi.getQrByLabel(targetSet, LABEL) : null;
         if (existing) {
-            return { ok: true, alreadyExists: true, setName: targetSet, message: `已存在于 QR 集合「${targetSet}」中` };
+            return { ok: true, alreadyExists: true, setName: targetSet, message: `Đã có trong tập QR "${targetSet}"` };
         }
 
         if (typeof qrApi.createQuickReply === 'function') {
             qrApi.createQuickReply(targetSet, LABEL, {
                 message: CMD,
-                title: '打开 ST-WikiCore 长期记忆工作台',
+                title: 'Mở bàn làm việc ký ức dài hạn ST-WikiCore',
                 isHidden: false
             });
-            return { ok: true, setName: targetSet, message: `已添加「${LABEL}」到 QR 集合「${targetSet}」（兼容 QR 助手）` };
+            return { ok: true, setName: targetSet, message: `Đã thêm "${LABEL}" vào tập QR "${targetSet}" (tương thích trợ lý QR)` };
         }
 
-        return { ok: false, reason: '当前酒馆 quickReplyApi 版本不支持 createQuickReply，请手动新建一条执行 /wikicore 的 QR 按钮' };
+        return { ok: false, reason: 'Phiên bản quickReplyApi của Tavern hiện tại không hỗ trợ createQuickReply, hãy tự tạo một nút QR chạy /wikicore' };
     } catch (err) {
-        return { ok: false, reason: `写入原生 QR 失败：${err?.message || err}` };
+        return { ok: false, reason: `Ghi QR gốc thất bại: ${err?.message || err}` };
     }
 }
 
 export function mountTopPill({ container = null, onClick, settingsStore }) {
-    // 1. 紧凑 QR 栏按钮（仅在 #qr--bar 可见或显式传入测试容器时挂载，绝不覆盖 QR 助手隐藏样式）
+    // 1. Nút thanh QR gọn (chỉ gắn khi #qr--bar đang hiển thị hoặc khi truyền tường minh container test, tuyệt không ghi đè style ẩn của trợ lý QR)
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'st-wikicore-qr-btn';
     btn.className = 'qr--button menu_button interactable wc-qr-btn';
-    btn.setAttribute('aria-label', '打开 ST-WikiCore 记忆工作台');
+    btn.setAttribute('aria-label', 'Mở bàn làm việc ký ức ST-WikiCore');
 
     const dot = document.createElement('span');
     dot.className = 'wc-pill-dot';
@@ -84,7 +84,7 @@ export function mountTopPill({ container = null, onClick, settingsStore }) {
         if (typeof onClick === 'function') onClick();
     });
 
-    // 2. 酒馆左下角魔棒扩展菜单项 (#extensionsMenu)，零冲突稳定入口
+    // 2. Mục menu tiện ích đũa phép góc dưới trái của Tavern (#extensionsMenu), lối vào ổn định không xung đột
     const menuItem = document.createElement('div');
     menuItem.id = 'st-wikicore-ext-menu-item';
     menuItem.className = 'list-group-item flex-container flexGap5 interactable';
@@ -96,7 +96,7 @@ export function mountTopPill({ container = null, onClick, settingsStore }) {
     menuDot.dataset.state = 'idle';
 
     const menuLabel = document.createElement('span');
-    menuLabel.textContent = 'ST-WikiCore 记忆工作台';
+    menuLabel.textContent = 'Bàn làm việc ký ức ST-WikiCore';
 
     const menuBadge = document.createElement('span');
     menuBadge.className = 'wc-pill-badge';
@@ -117,13 +117,13 @@ export function mountTopPill({ container = null, onClick, settingsStore }) {
     let observer = null;
 
     function ensureMounted() {
-        // A. 始终挂载到左下角魔棒菜单 (#extensionsMenu)
+        // A. Luôn gắn vào menu đũa phép góc dưới trái (#extensionsMenu)
         const extMenu = document.querySelector('#extensionsMenu');
         if (extMenu && menuItem.parentElement !== extMenu) {
             extMenu.appendChild(menuItem);
         }
 
-        // B. QR 栏按钮：优先测试容器；真实酒馆仅在 #qr--bar 存在且未被 QR 助手隐藏时挂载
+        // B. Nút thanh QR: ưu tiên container test; trong Tavern thật chỉ gắn khi #qr--bar tồn tại và chưa bị trợ lý QR ẩn
         if (!visibleQr) {
             if (btn.isConnected) btn.remove();
             return;
@@ -134,9 +134,9 @@ export function mountTopPill({ container = null, onClick, settingsStore }) {
         }
         const qrBar = document.querySelector('#qr--bar');
         if (qrBar) {
-            // 去重：原生 QR 里已有一条「打开 WikiCore」（registerNativeQuickReply 注册的）时，
-            // 不再往 QR 栏塞胶囊按钮，避免 QR 栏出现两个 WikiCore 入口
-            const hasNativeQrBtn = [...qrBar.querySelectorAll('button')].some((b) => b !== btn && (b.textContent || '').includes('打开 WikiCore'));
+            // Khử trùng: khi QR gốc đã có một mục "Mở WikiCore" (do registerNativeQuickReply đăng ký),
+            // thì không nhét thêm nút viên thuốc vào thanh QR, tránh thanh QR có hai lối vào WikiCore
+            const hasNativeQrBtn = [...qrBar.querySelectorAll('button')].some((b) => b !== btn && (b.textContent || '').includes('Mở WikiCore'));
             if (hasNativeQrBtn) {
                 if (btn.isConnected) btn.remove();
                 return;
@@ -185,16 +185,16 @@ export function mountTopPill({ container = null, onClick, settingsStore }) {
         let shortText = `WikiCore F${compiledThrough}`;
         if (!enabled) {
             dotState = 'idle';
-            shortText = 'WikiCore · 停用';
+            shortText = 'WikiCore · Đã tắt';
         } else if (needsColdStart) {
             dotState = 'warn';
-            shortText = `WikiCore · 待建库(${validFloorCount})`;
+            shortText = `WikiCore · Chờ lập kho (${validFloorCount})`;
         } else if (isRunning) {
             dotState = 'warn';
-            shortText = 'WikiCore · 编译中';
+            shortText = 'WikiCore · Đang biên soạn';
         } else if (!hasApi) {
             dotState = 'warn';
-            shortText = 'WikiCore · 配API';
+            shortText = 'WikiCore · Cấu hình API';
         } else if (estimatedTokens > 0) {
             const tokStr = estimatedTokens >= 1000 ? `${Math.round(estimatedTokens / 1000)}k` : `${estimatedTokens}`;
             shortText = `WikiCore F${compiledThrough}·${tokStr}`;
@@ -203,7 +203,7 @@ export function mountTopPill({ container = null, onClick, settingsStore }) {
         dot.dataset.state = dotState;
         menuDot.dataset.state = dotState;
         text.textContent = shortText;
-        menuLabel.textContent = `ST-WikiCore (${shortText.replace(/^WikiCore\s*·?\s*/, '') || '就绪'})`;
+        menuLabel.textContent = `ST-WikiCore (${shortText.replace(/^WikiCore\s*·?\s*/, '') || 'Sẵn sàng'})`;
 
         if (pendingReviewCount > 0) {
             badge.hidden = false;

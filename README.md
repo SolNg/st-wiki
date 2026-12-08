@@ -1,92 +1,94 @@
 # ST-WikiCore
 
-面向 SillyTavern 与手机端 TauriTavern 超长线角色扮演的纯前端 LLM Wiki 长期记忆扩展，当前版本 `v1.2.2`。
+Extension trí nhớ dài hạn dạng LLM Wiki thuần frontend, dành cho roleplay tuyến siêu dài trên SillyTavern và TauriTavern (điện thoại). Phiên bản hiện tại `v1.2.2`.
 
-无需部署外部后台服务，也无需命令行构建。仓库内置单线程 C++20 WebAssembly 检索引擎 `vendor/wikicore.wasm`，安装后配好 OpenAI 兼容副模型 API 即可使用。底层引擎源码见 [Nanoda16/wikicore](https://github.com/Nanoda16/wikicore)。
+Không cần triển khai dịch vụ backend bên ngoài, cũng không cần build bằng dòng lệnh. Repo đã kèm sẵn engine truy xuất WebAssembly C++20 đơn luồng `vendor/wikicore.wasm`; cài xong, cấu hình API model phụ tương thích OpenAI là dùng được. Mã nguồn engine gốc xem tại [Nanoda16/wikicore](https://github.com/Nanoda16/wikicore).
 
----
-
-## 核心特性
-
-### 1. 读写分离与长线检索
-- **四路混合召回**：按优先级依次汇合本轮直接点名、近楼别名与当前在场角色、WASM 混合检索与图谱一跳扩展，再额外挂载未回收伏笔通道，不占用 `topK` 页数名额，千页检索耗时低于 1ms。
-- **事实级 IDF 打分与历史盘点扩容**：在角色历史事实池内实时计算 IDF，过滤白话虚词并提高多字实词短语权重。检测到“几次、分别、哪些、一共、记得吗”等盘点回溯提问时，单页事实上限自动放宽至最多 22 条，并弹性上调本轮点名角色的预算。
-- **跨页事实去重与分级预算**：同时召回多位同行角色时自动跳过重复事件。人物支持核心、主要、次要三级预算与省 token、均衡、细节优先三档一键预设，注入时自动剥离 `cite:` 路径后缀以节省 15% 到 20% 的 Token。
-- **阶梯式原文窗口**：同一批次内钉死原文起点 `windowStart`，保护 Prompt Cache 命中率。裁剪仅作用于临时副本，不修改原始聊天，并附带实时注入透视镜。
-
-### 2. 认知隔离与两重解耦写路径
-- **防全知与非事实隔离**：客观事实只写入核心当事人与真正在场见证人，多人在场时自动收紧旁观者写入。梦境、臆想、谎言与传言独立存放于「非事实记录」。支持 GM 伏笔模式与严格 POV 模式，后者在注入时物理剥离秘密小节。整页锁与小节锁受全链路保护，后台编译、画像刷新与维护助手均不可越权改写。
-- **人物画像综合刷新与未兑现约定**：与逐批流式抽取解耦。系统通读单角色全历史、他人双向关系与未回收伏笔，整块重综合「核心设定」「当前状态」「人际关系」「未兑现约定」四个小节，避免人物状态停留在早期楼层或古早小约定沉底。
-- **自动隐藏已编译楼层**：默认开启。批次真正入库或人工审批合入后，自动将超出最近 `overlap` 缓冲的旧楼层设为隐藏。时光机回滚时自动恢复多隐藏出的差额楼层，工作台也提供一键恢复按钮。插件使用独立账本记录自己隐藏的区间，绝不误动用户手动 `/hide` 的楼层；同时通过边界楼层指纹检测删除中间旧楼造成的编号偏移。
-
-### 3. 全库体检、对话式维护助手与时光机
-- **全库体检联动维护助手**：结合 C++ 图谱体检、RP 逻辑体检与旧摘要对照核查，支持勾选全部或单条警告，一键移交维护助手查页、核对原始楼层并修正。
-- **对话式 Wiki 维护助手**：内置多会话聊天工作台，支持只读核查、改前问我、自动落盘三档权限。支持超长页按小节分页读取、页内关键词检索、精确替换与删除孤立词条，所有改动均作为独立提交进入时光机。
-- **版本时光机、存储回收与备份互通**：支持 50ms 内任意节点回滚、星标保护、防切聊串库护栏，以及带并发写锁保护的孤立 Blob 垃圾回收。支持导出完整 Obsidian Vault 或仅导出 Wiki 两种 `.zip` 包，附带保活下载、手机端系统分享与 DataURL 兼容下载以防 0B 文件；导入仅 Wiki 包时自动保留现有 `raw/` 原文层，落盘前先弹窗预览增删改数量。
-
-### 4. 前台发送状态与移动端适配
-- **输入栏发送进度与等待计时条**：发送消息后紧贴输入栏上方显示阶段进度与实时等待秒数，流式输出时自动统计首字延迟，可在扩展抽屉随时关闭。
-- **桌面与手机端适配**：采用原生 `<dialog>` 与 `light-dark()` 黑白简约配色，不占用酒馆顶栏，适配手机竖屏与防穿透滚动。
+> Bản này đã được Việt hóa toàn bộ (giao diện, prompt, tên mục Wiki). Xem [docs/vi/cach-hoat-dong.md](docs/vi/cach-hoat-dong.md) để hiểu cách extension hoạt động và [docs/vi/thuat-ngu.md](docs/vi/thuat-ngu.md) cho bảng thuật ngữ.
 
 ---
 
-## 安装方法
+## Tính năng cốt lõi
 
-支持手机端 TauriTavern 以及桌面、网页端 SillyTavern：
+### 1. Tách đọc/ghi và truy xuất tuyến dài
+- **Gọi lại lai bốn đường**: theo thứ tự ưu tiên gộp lần lượt các nhân vật được gọi tên trực tiếp trong lượt này, biệt danh ở các tầng gần và nhân vật đang có mặt, truy xuất lai WASM cùng mở rộng một bước trên đồ thị; ngoài ra gắn thêm một kênh phục bút chưa thu hồi, không chiếm suất số trang `topK`. Truy xuất nghìn trang mất dưới 1ms.
+- **Chấm điểm IDF cấp sự thật và mở rộng khi hỏi tổng kết**: tính IDF thời gian thực trong kho sự thật lịch sử của nhân vật, lọc hư từ và tăng trọng số cụm thực từ nhiều chữ. Khi phát hiện câu hỏi hồi cố kiểu "mấy lần, những gì, tổng cộng, còn nhớ không", giới hạn sự thật mỗi trang tự nới lên tối đa 22 mục và tăng ngân sách co giãn cho nhân vật được gọi tên trong lượt.
+- **Khử trùng sự thật liên trang và ngân sách phân cấp**: khi gọi lại cùng lúc nhiều nhân vật đồng hành sẽ tự bỏ qua sự kiện trùng. Nhân vật có ngân sách ba cấp cốt lõi / chủ yếu / phụ cùng ba preset một chạm tiết kiệm token / cân bằng / ưu tiên chi tiết; khi tiêm tự bóc hậu tố đường dẫn `cite:` để tiết kiệm 15–20% token.
+- **Cửa sổ nguyên văn kiểu bậc thang**: trong cùng một lô ghim cố định điểm đầu nguyên văn `windowStart`, bảo vệ tỉ lệ trúng Prompt Cache. Việc cắt chỉ áp lên bản sao tạm, không sửa hội thoại gốc, kèm Kính soi tiêm thời gian thực.
 
-1. 打开酒馆顶栏 **扩展**，点击 **安装扩展**。
-2. 粘贴仓库地址并确认安装：`https://github.com/Nanoda16/st-wikicore`
-3. 刷新页面后，可通过以下任意方式打开工作台：
-   - 点击输入框左下角魔棒菜单里的 **ST-WikiCore 记忆工作台**
-   - 点击输入框上方 QR 快捷栏的 **WikiCore** 按钮，也可在扩展抽屉一键同步到原生 QR 集合以兼容 QR 助手
-   - 在聊天输入框发送斜杠命令 `/wikicore`
-   - 在右侧扩展管理面板展开 **ST-WikiCore**，可切换总开关、QR 按钮与输入栏计时条
+### 2. Cách ly nhận thức và đường ghi tách đôi
+- **Chống toàn tri và cách ly phi sự thật**: sự thật khách quan chỉ ghi vào người trong cuộc cốt lõi và nhân chứng thực sự có mặt; khi đông người tự siết việc ghi cho người đứng xem. Mộng cảnh, tưởng tượng, nói dối và tin đồn được lưu riêng trong "Ghi chép phi sự thật". Hỗ trợ chế độ phục bút GM và chế độ POV nghiêm ngặt — chế độ sau bóc vật lý mục bí mật khi tiêm. Khóa cả trang và khóa mục được bảo vệ toàn chuỗi; biên soạn nền, làm mới chân dung và Trợ lý bảo trì đều không thể vượt quyền viết lại.
+- **Làm mới tổng hợp chân dung nhân vật và ước hẹn chưa thực hiện**: tách khỏi việc trích xuất dạng luồng theo từng lô. Hệ thống đọc toàn bộ lịch sử của một nhân vật, quan hệ hai chiều với người khác và phục bút chưa thu hồi, rồi tổng hợp lại trọn khối bốn mục "Thiết lập cốt lõi", "Trạng thái hiện tại", "Quan hệ nhân vật", "Ước hẹn chưa thực hiện", tránh việc trạng thái nhân vật kẹt ở các tầng đầu hoặc ước hẹn nhỏ từ xa xưa bị chìm.
+- **Tự ẩn tầng đã biên soạn**: bật mặc định. Sau khi lô thực sự nhập kho hoặc được duyệt thủ công hợp nhất, các tầng cũ vượt quá đệm `overlap` gần nhất sẽ tự bị ẩn. Khi quay lui bằng Cỗ máy thời gian sẽ tự khôi phục phần tầng bị ẩn dư; bàn làm việc cũng có nút khôi phục một chạm. Plugin dùng sổ cái riêng ghi các khoảng do chính nó ẩn, tuyệt đối không động đến các tầng bạn tự `/hide`; đồng thời dùng dấu vân tay tầng biên để phát hiện lệch số do xóa tầng cũ ở giữa.
 
-如需离线手动安装，将本仓库完整复制到 `SillyTavern/public/scripts/extensions/third-party/st-wikicore` 后刷新即可。
+### 3. Khám toàn kho, Trợ lý bảo trì hội thoại và Cỗ máy thời gian
+- **Khám toàn kho liên động Trợ lý bảo trì**: kết hợp khám đồ thị C++, khám logic RP và đối chiếu tóm tắt cũ; có thể chọn tất cả hoặc từng cảnh báo, một chạm chuyển cho Trợ lý bảo trì tra trang, đối chiếu tầng gốc và sửa.
+- **Trợ lý bảo trì Wiki dạng hội thoại**: bàn làm việc chat nhiều phiên tích hợp sẵn, ba mức quyền Chỉ đọc kiểm tra / Hỏi trước khi sửa / Tự động ghi. Hỗ trợ đọc trang siêu dài theo từng mục, tìm từ khóa trong trang, thay thế chính xác và xóa mục từ cô lập; mọi thay đổi đều vào Cỗ máy thời gian dưới dạng commit riêng.
+- **Cỗ máy thời gian phiên bản, thu hồi lưu trữ và sao lưu**: quay lui về bất kỳ điểm nào trong 50ms, bảo vệ bằng gắn sao, rào chắn chống lẫn kho khi đổi hội thoại, và thu gom rác Blob mồ côi có khóa ghi chống chạy chồng. Xuất được hai loại gói `.zip`: Obsidian Vault đầy đủ hoặc chỉ Wiki; kèm tải giữ sống, chia sẻ hệ thống trên điện thoại và tải tương thích DataURL để chống file 0B. Khi nhập gói chỉ Wiki sẽ tự giữ lớp nguyên văn `raw/` hiện có, và trước khi ghi sẽ hiện popup xem trước số lượng thêm/sửa/xóa.
 
----
-
-## 快速上手
-
-### 第一步：配置副模型 API
-1. 打开工作台，切换到 **API 连接** 页签。
-2. 默认使用自定义 OpenAI 兼容直连，也可切换为复用酒馆 Connection Profile 或主 API：
-   - 填写 `API Base URL`，程序会自动补全 `/v1`，兼容 DeepSeek、OpenAI、OpenRouter、SiliconFlow 及各类中转网关。
-   - 填写 `API Key`，密钥独立存放在本地 `secrets` 表中，任何配置导出与 `.zip` 导出都会物理排除密钥。
-   - 点击 **拉取模型列表**，选用性价比高的抽取模型，例如 `deepseek-chat`、`gpt-4o-mini` 或 `gemini-2.5-flash`。
-   - 点击 **测试连接** 确认连通与 JSON 返回正常，随后保存配置。
-3. 手机端直连第三方网关若遇到跨域报错，勾选 **经酒馆后端代理转发请求**。
-
-### 第二步：新对话自动运行
-开启有效楼层不超过 20 楼的新对话时，扩展会自动按角色卡与用户名建立初始记忆库。之后每累积到单批跨度加缓冲楼数，默认 10 加 4 楼，就会在后台静默增量编译，并在入库后自动隐藏已总结的早期楼层，同时保留最近数楼原文缓冲。可在 **提示词与约束** 页签切换电报体、叙事体、细节体三档详略预设与题材规则。
-
-### 第三步：存量长对话冷启动
-切换到已有数百楼的存量对话时，扩展不会擅自跑批扣费，工作台会提示打开 **存量存档冷启动向导**。向导可自动扫描旧版摘要卡片作为只读核查线索，并预扫候选实体。确认楼层区间与每批跨度后即可分批断点续跑，支持暂停、继续、屏幕常亮及切回前台自动恢复。全量跑完后，建议在 **概览与调度** 执行一次 **人物画像综合刷新**，并在 **Wiki 知识库** 将常驻主角设为核心人物级别。
+### 4. Trạng thái gửi ở tiền cảnh và thích ứng di động
+- **Thanh tiến độ gửi và bộ đếm chờ**: sau khi gửi tin, ngay phía trên ô nhập hiện tiến độ từng giai đoạn và số giây chờ thực; khi xuất dạng luồng tự đo độ trễ ký tự đầu tiên. Có thể tắt bất cứ lúc nào trong ngăn kéo extension.
+- **Thích ứng desktop và điện thoại**: dùng `<dialog>` gốc và bảng màu đen trắng tối giản `light-dark()`, không chiếm thanh trên của Tavern, thích ứng màn dọc điện thoại và chống cuộn xuyên.
 
 ---
 
-## 工作台页签一览
+## Cài đặt
 
-| 页签 | 主要功能 |
+Hỗ trợ TauriTavern trên điện thoại và SillyTavern trên desktop/web:
+
+1. Mở **Extensions** trên thanh trên của Tavern, bấm **Install extension**.
+2. Dán địa chỉ repo và xác nhận cài: `https://github.com/Nanoda16/st-wikicore` (hoặc địa chỉ fork bản Việt hóa của bạn).
+3. Làm mới trang, rồi mở bàn làm việc bằng một trong các cách:
+   - Bấm **Bàn làm việc ký ức ST-WikiCore** trong menu đũa phép ở góc dưới trái ô nhập
+   - Bấm nút **WikiCore** trên thanh QR phía trên ô nhập; cũng có thể đồng bộ một chạm vào bộ QR gốc trong ngăn kéo extension để tương thích QR Assistant
+   - Gửi lệnh gạch chéo `/wikicore` trong ô chat
+   - Mở **ST-WikiCore** trong bảng quản lý extension bên phải để bật/tắt công tắc tổng, nút QR và bộ đếm trên thanh nhập
+
+Nếu cần cài thủ công ngoại tuyến, chép toàn bộ repo vào `SillyTavern/public/scripts/extensions/third-party/st-wikicore` rồi làm mới trang.
+
+---
+
+## Bắt đầu nhanh
+
+### Bước 1: Cấu hình API model phụ
+1. Mở bàn làm việc, chuyển sang tab **Kết nối API**.
+2. Mặc định dùng kết nối trực tiếp tương thích OpenAI tự định nghĩa; cũng có thể chuyển sang tái dùng Connection Profile hoặc API chính của Tavern:
+   - Điền `API Base URL`, chương trình tự thêm `/v1`, tương thích DeepSeek, OpenAI, OpenRouter, SiliconFlow và các gateway trung chuyển.
+   - Điền `API Key`; khóa được lưu riêng trong bảng `secrets` cục bộ, mọi bản xuất cấu hình và `.zip` đều loại vật lý khóa ra.
+   - Bấm **Kéo danh sách model**, chọn model trích xuất rẻ mà tốt, ví dụ `deepseek-chat`, `gpt-4o-mini` hoặc `gemini-2.5-flash`.
+   - Bấm **Kiểm tra kết nối** để xác nhận thông suốt và JSON trả về bình thường, rồi lưu cấu hình.
+3. Nếu điện thoại kết nối thẳng gateway bên thứ ba bị lỗi CORS, tick **Chuyển tiếp yêu cầu qua proxy backend của Tavern**.
+
+### Bước 2: Hội thoại mới tự chạy
+Khi mở hội thoại mới có không quá 20 tầng hợp lệ, extension sẽ tự dựng kho ký ức ban đầu theo thẻ nhân vật và tên người dùng. Sau đó cứ tích đủ độ dài lô cộng số tầng đệm (mặc định 10 + 4 tầng) là chạy biên soạn tăng dần im lặng ở nền, và sau khi nhập kho sẽ tự ẩn các tầng đầu đã được tóm tắt, đồng thời giữ nguyên văn vài tầng gần nhất làm đệm. Có thể chuyển ba preset độ chi tiết (kiểu điện tín / kiểu tự sự / kiểu chi tiết) và quy tắc thể loại ở tab **Prompt & Ràng buộc**.
+
+### Bước 3: Khởi động nguội cho hội thoại dài có sẵn
+Khi chuyển sang hội thoại đã có hàng trăm tầng, extension sẽ không tự ý chạy lô tốn phí; bàn làm việc sẽ nhắc mở **Hướng dẫn khởi động nguội cho hội thoại có sẵn**. Hướng dẫn có thể tự quét thẻ tóm tắt bản cũ làm đầu mối kiểm tra chỉ đọc, và quét trước các thực thể ứng viên. Xác nhận khoảng tầng và độ dài mỗi lô xong là chạy theo lô có điểm dừng, hỗ trợ tạm dừng, tiếp tục, giữ màn hình sáng và tự khôi phục khi quay lại tiền cảnh. Chạy hết xong, nên vào **Tổng quan & Điều phối** chạy một lần **Làm mới tổng hợp chân dung nhân vật**, và trong **Kho tri thức Wiki** đặt nhân vật chính thường trực ở cấp Nhân vật cốt lõi.
+
+---
+
+## Các tab của bàn làm việc
+
+| Tab | Chức năng chính |
 | :--- | :--- |
-| 概览与调度 | 实时运行日志、自动/手动/冻结模式、区间编译、自动隐藏楼层开关与恢复、人物画像刷新、整卷归档 |
-| Wiki 知识库 | 全库分类检索、卡片与源码双模式编辑、人物重要度分级、整页锁与小节锁、长事实列表折叠 |
-| API 连接 | 多套 Profile 管理、拉取模型、连通测试、429 限流退避与酒馆后端代理 |
-| 提示词与约束 | 详略三档预设、题材规则、自定义编译纪律、正文清洗标签、路人黑名单与正名别名映射 |
-| 注入与透视 | GM 与 POV 模式、阶梯窗口与预算滑块、人物分级预算、模拟检索与上一轮真实注入预览 |
-| 待审与时光机 | 高风险红绿 Diff 顺序审批、一键全库体检并移交维护助手、版本回滚、孤立块 GC、Obsidian 压缩包互通 |
-| 维护助手 | 对话式查错与修正，支持分页读长页、页内搜索、查原始楼层与按权限落盘 |
+| Tổng quan & Điều phối | Nhật ký chạy thời gian thực, chế độ tự động/thủ công/đóng băng, biên soạn theo khoảng, công tắc tự ẩn tầng và khôi phục, làm mới chân dung nhân vật, lưu trữ trọn quyển |
+| Kho tri thức Wiki | Truy xuất phân loại toàn kho, sửa hai chế độ form thẻ và mã nguồn, phân cấp độ quan trọng nhân vật, khóa cả trang và khóa mục, gập danh sách sự thật dài |
+| Kết nối API | Quản lý nhiều Profile, kéo model, kiểm tra kết nối, lùi khi bị giới hạn 429 và proxy backend của Tavern |
+| Prompt & Ràng buộc | Ba preset độ chi tiết, quy tắc thể loại, kỷ luật biên soạn tùy chỉnh, thẻ làm sạch nội dung, danh sách đen người qua đường và ánh xạ tên chính – biệt danh |
+| Tiêm & Kính soi | Chế độ GM và POV, cửa sổ bậc thang và thanh trượt ngân sách, ngân sách phân cấp nhân vật, mô phỏng truy xuất và xem lần tiêm thật của lượt trước |
+| Chờ duyệt & Cỗ máy thời gian | Duyệt tuần tự Diff đỏ xanh rủi ro cao, khám toàn kho một chạm và chuyển cho Trợ lý bảo trì, quay lui phiên bản, GC khối mồ côi, trao đổi gói nén Obsidian |
+| Trợ lý bảo trì | Tra lỗi và sửa dạng hội thoại, đọc trang dài theo phân trang, tìm trong trang, tra tầng gốc và ghi theo quyền |
 
 ---
 
-## 本地测试
+## Kiểm thử cục bộ
 
 ```powershell
-# 运行单线程 wikicore.wasm 引擎与千页性能测试
+# Chạy test engine wikicore.wasm đơn luồng và test hiệu năng nghìn trang
 node tests/engine-wasm.test.mjs
 
-# 运行存储、Mini-VCS、读写管线、防串库、自动隐藏、GC 与维护助手全量测试
+# Chạy test đầy đủ: lưu trữ, Mini-VCS, pipeline đọc/ghi, chống lẫn kho, tự ẩn, GC và Trợ lý bảo trì
 node tests/pipeline.test.mjs
 ```
 
-如需在浏览器内联调界面，使用能正确返回 `.mjs` 与 `.wasm` MIME 类型的静态服务打开 `tests/ui-playground.html`。
+Nếu cần debug giao diện trong trình duyệt, dùng một static server trả đúng MIME type cho `.mjs` và `.wasm` để mở `tests/ui-playground.html`.

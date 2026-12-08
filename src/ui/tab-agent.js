@@ -1,5 +1,5 @@
-// 页签：Wiki 维护助手（Agent）——完整对话式核查/修正工作台
-// 布局：顶栏 1 行会话与权限控制 + 独立带边框对话消息窗（空态引导 + 气泡流 + 内联工具轨迹 + 实时工作气泡）+ 待确认卡片 + 贴底输入栏
+// Tab: Trợ lý bảo trì Wiki (Agent) —— bàn làm việc kiểm tra/sửa dạng hội thoại đầy đủ
+// Bố cục: thanh trên 1 dòng điều khiển phiên và quyền + khung tin nhắn hội thoại có viền độc lập (hướng dẫn khi trống + dòng bong bóng + vệt công cụ nội tuyến + bong bóng đang làm việc thời gian thực) + thẻ chờ xác nhận + thanh nhập dính đáy
 
 import { chatCompletion } from '../write-path/api-client.js';
 import {
@@ -11,15 +11,15 @@ import {
 import { showToast } from './workspace-dialog.js';
 
 const PERMISSION_LABELS = {
-    readonly: '只读核查',
-    ask: '改前问我',
-    auto: '自动落盘'
+    readonly: 'Chỉ đọc kiểm tra',
+    ask: 'Hỏi trước khi sửa',
+    auto: 'Tự động ghi'
 };
 
 const QUICK_PROMPTS = [
-    '检查目前哪些人物的人际关系或状态和最新剧情脱节，列出来给我看看',
-    '核对某个角色页与对应楼层原文的差异，找出写错或漏记的地方',
-    '列出当前 Wiki 里重复、碎片化或明显路人的词条，给出整理建议'
+    'Kiểm tra hiện có những nhân vật nào có quan hệ hoặc trạng thái lệch với cốt truyện mới nhất, liệt kê cho tôi xem',
+    'Đối chiếu khác biệt giữa trang của một nhân vật và nguyên văn các tầng tương ứng, tìm chỗ viết sai hoặc ghi sót',
+    'Liệt kê các mục từ trùng lặp, vụn vặt hoặc rõ ràng là người qua đường trong Wiki hiện tại, đưa ra gợi ý chỉnh lý'
 ];
 
 function esc(s) {
@@ -37,7 +37,7 @@ function summarizeToolArgs(callJson) {
             const extra = args.section ? `#${args.section}` : (args.pattern ? `/${args.pattern}` : '');
             return `${String(args.page)}${extra}`;
         }
-        if (args.query) return `「${args.query}」`;
+        if (args.query) return `"${args.query}"`;
         if (args.startFloor !== undefined) return `F${args.startFloor}–F${args.endFloor ?? args.startFloor}`;
         if (args.category) return String(args.category);
     } catch { /* ignore */ }
@@ -104,7 +104,7 @@ export function createAgentTab(app) {
             if (picked.length) {
                 return picked.map((p) => `=== ${p.relPath} ===\n${p.content}`).join('\n\n');
             }
-            // 无存档时退回当前聊天数组（全插件统一 1-based 楼层：F1 = msgs[0]）
+            // Khi không có bản lưu thì lùi về mảng chat hiện tại (toàn plugin thống nhất tầng 1-based: F1 = msgs[0])
             const msgs = app.getMessages ? app.getMessages() : [];
             const lines = [];
             const fromF = Math.max(1, startFloor);
@@ -128,7 +128,7 @@ export function createAgentTab(app) {
         }
         sessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
         if (!sessions.length) {
-            const s = createAgentSession('新核查会话');
+            const s = createAgentSession('Phiên kiểm tra mới');
             sessions = [s];
             await persistSession(s);
         }
@@ -153,7 +153,7 @@ export function createAgentTab(app) {
     async function callModel(messages) {
         const settings = app.settingsStore.get();
         const profile = app.settingsStore.getProfileForTask('polish') || app.settingsStore.getProfileForTask('extract');
-        if (!profile) throw new Error('还没有配置副模型 API（去「API 连接」页签配置）');
+        if (!profile) throw new Error('Chưa cấu hình API model phụ (vào tab "Kết nối API" để cấu hình)');
         const apiKey = await app.settingsStore.getApiKey(profile.id);
         return chatCompletion({
             profile,
@@ -172,9 +172,9 @@ export function createAgentTab(app) {
         if (msgs.length === 0 && !busy) {
             return `
                 <div class="wc-agent-empty">
-                    <div class="wc-agent-empty-title">Wiki 核查与修正助手</div>
+                    <div class="wc-agent-empty-title">Trợ lý kiểm tra và sửa Wiki</div>
                     <p class="wc-muted" style="margin:0;max-width:420px;line-height:1.6;">
-                        直接告诉我怀疑哪里写错了。我会自己查 Wiki 页面、读对应楼层原文比对，再按你的权限设定修正（所有修改均可去时光机回滚）。
+                        Cứ nói thẳng bạn nghi chỗ nào viết sai. Tôi sẽ tự tra trang Wiki, đọc nguyên văn các tầng tương ứng để đối chiếu, rồi sửa theo quyền bạn đã đặt (mọi sửa đổi đều có thể khôi phục trong Cỗ máy thời gian).
                     </p>
                     <div class="wc-agent-starters">
                         ${QUICK_PROMPTS.map((q) => `<button type="button" class="wc-agent-starter" data-starter="${esc(q)}">${esc(q)}</button>`).join('')}
@@ -183,22 +183,22 @@ export function createAgentTab(app) {
             `;
         }
 
-        // 按真实对话顺序渲染：相邻的多条工具调用合并为一个紧凑折叠轨迹组，不割裂对话阅读流
+        // Render theo đúng thứ tự hội thoại thật: nhiều lệnh gọi công cụ liền kề gộp thành một nhóm vệt gập gọn, không cắt vụn mạch đọc hội thoại
         const blocks = [];
         let toolBuf = [];
         const flushTools = () => {
             if (!toolBuf.length) return;
             const summaryNames = toolBuf.map((t) => {
                 const detail = summarizeToolArgs(t.callJson);
-                return detail ? `${t.tool}(${detail})` : (t.tool || '工具');
+                return detail ? `${t.tool}(${detail})` : (t.tool || 'công cụ');
             });
             blocks.push(`
                 <details class="wc-agent-trace">
-                    <summary>已执行 ${toolBuf.length} 步工具：${esc(summaryNames.slice(0, 3).join(' → '))}${summaryNames.length > 3 ? ' …' : ''}</summary>
+                    <summary>Đã thực thi ${toolBuf.length} bước công cụ: ${esc(summaryNames.slice(0, 3).join(' → '))}${summaryNames.length > 3 ? ' …' : ''}</summary>
                     <div class="wc-agent-trace-body">
                         ${toolBuf.map((t) => `
                             <div class="wc-agent-trace-item">
-                                <span class="wc-mono">${esc(t.tool || '工具')}${summarizeToolArgs(t.callJson) ? ` · ${esc(summarizeToolArgs(t.callJson))}` : ''}</span>
+                                <span class="wc-mono">${esc(t.tool || 'công cụ')}${summarizeToolArgs(t.callJson) ? ` · ${esc(summarizeToolArgs(t.callJson))}` : ''}</span>
                                 <div class="wc-muted">${esc(String(t.content || '').slice(0, 220))}${String(t.content || '').length > 220 ? '…' : ''}</div>
                             </div>
                         `).join('')}
@@ -223,7 +223,7 @@ export function createAgentTab(app) {
             } else if (m.role === 'assistant') {
                 blocks.push(`
                     <div class="wc-agent-bubble wc-agent-bubble-assistant">
-                        <div class="wc-agent-bubble-role">维护助手</div>
+                        <div class="wc-agent-bubble-role">Trợ lý bảo trì</div>
                         <div class="wc-agent-bubble-body">${esc(m.content)}</div>
                     </div>
                 `);
@@ -234,8 +234,8 @@ export function createAgentTab(app) {
         if (busy) {
             blocks.push(`
                 <div class="wc-agent-bubble wc-agent-bubble-assistant wc-agent-thinking" data-agent-live-status role="status">
-                    <div class="wc-agent-bubble-role">维护助手 · 工作中</div>
-                    <div class="wc-agent-bubble-body">${esc(statusText || '正在查页并比对原文…')}</div>
+                    <div class="wc-agent-bubble-role">Trợ lý bảo trì · Đang làm việc</div>
+                    <div class="wc-agent-bubble-body">${esc(statusText || 'Đang tra trang và đối chiếu nguyên văn…')}</div>
                 </div>
             `);
         }
@@ -254,19 +254,19 @@ export function createAgentTab(app) {
             <div class="wc-agent-shell">
                 <div class="wc-agent-topbar">
                     <div class="wc-agent-topbar-row">
-                        <select class="wc-select wc-agent-sess-select" data-agent="session-select" aria-label="切换会话">
+                        <select class="wc-select wc-agent-sess-select" data-agent="session-select" aria-label="Chuyển phiên">
                             ${sessions.map((s) => `<option value="${esc(s.id)}" ${s.id === currentId ? 'selected' : ''}>${esc(s.title)} (${s.messages.filter((m) => m.role === 'user' || m.role === 'assistant').length})</option>`).join('')}
                         </select>
-                        <select class="wc-select wc-agent-perm-select" data-agent="permission" aria-label="修改权限">
+                        <select class="wc-select wc-agent-perm-select" data-agent="permission" aria-label="Quyền sửa">
                             ${Object.entries(PERMISSION_LABELS).map(([k, v]) => `<option value="${k}" ${k === permission ? 'selected' : ''}>${v}</option>`).join('')}
                         </select>
                     </div>
                     <div class="wc-agent-topbar-row">
                         <div class="wc-row" style="gap:6px;">
-                            <button type="button" class="wc-btn wc-btn-sm" data-agent="new-session" ${busy ? 'disabled' : ''}>新建会话</button>
-                            <button type="button" class="wc-btn wc-btn-sm wc-btn-ghost" data-agent="delete-session" ${busy ? 'disabled' : ''}>删除</button>
+                            <button type="button" class="wc-btn wc-btn-sm" data-agent="new-session" ${busy ? 'disabled' : ''}>Phiên mới</button>
+                            <button type="button" class="wc-btn wc-btn-sm wc-btn-ghost" data-agent="delete-session" ${busy ? 'disabled' : ''}>Xóa</button>
                         </div>
-                        <span class="wc-muted wc-mono" style="font-size:12px;">上下文 ${chars} 字</span>
+                        <span class="wc-muted wc-mono" style="font-size:12px;">Ngữ cảnh ${chars} chữ</span>
                     </div>
                 </div>
 
@@ -277,11 +277,11 @@ export function createAgentTab(app) {
                 ${pending.length ? `
                     <div class="wc-agent-pending">
                         <div class="wc-section-head">
-                            <span class="wc-section-title">待确认修改（${pending.length}）</span>
+                            <span class="wc-section-title">Sửa đổi chờ xác nhận (${pending.length})</span>
                             ${pending.length > 1 ? `
                                 <div class="wc-row">
-                                    <button type="button" class="wc-btn wc-btn-sm wc-btn-primary" data-agent="confirm-all">全部同意</button>
-                                    <button type="button" class="wc-btn wc-btn-sm" data-agent="reject-all">全部放弃</button>
+                                    <button type="button" class="wc-btn wc-btn-sm wc-btn-primary" data-agent="confirm-all">Đồng ý tất cả</button>
+                                    <button type="button" class="wc-btn wc-btn-sm" data-agent="reject-all">Bỏ tất cả</button>
                                 </div>
                             ` : ''}
                         </div>
@@ -293,8 +293,8 @@ export function createAgentTab(app) {
                                         <div class="wc-muted" style="font-size:12px;word-break:break-word;">${esc(p.preview)}</div>
                                     </div>
                                     <div class="wc-row" style="flex-shrink:0;">
-                                        <button type="button" class="wc-btn wc-btn-sm wc-btn-primary" data-agent="confirm-write" data-id="${esc(p.id)}">同意</button>
-                                        <button type="button" class="wc-btn wc-btn-sm" data-agent="reject-write" data-id="${esc(p.id)}">放弃</button>
+                                        <button type="button" class="wc-btn wc-btn-sm wc-btn-primary" data-agent="confirm-write" data-id="${esc(p.id)}">Đồng ý</button>
+                                        <button type="button" class="wc-btn wc-btn-sm" data-agent="reject-write" data-id="${esc(p.id)}">Bỏ</button>
                                     </div>
                                 </div>
                             `).join('')}
@@ -303,8 +303,8 @@ export function createAgentTab(app) {
                 ` : ''}
 
                 <div class="wc-agent-composer">
-                    <textarea class="wc-textarea wc-agent-input" rows="1" data-agent="input" placeholder="输入核查或修改指令，例如：核对某角色页与对应原文…" ${busy ? 'disabled' : ''}></textarea>
-                    <button type="button" class="wc-btn wc-btn-primary wc-agent-send" data-agent="send" ${busy ? 'disabled' : ''}>${busy ? '工作中…' : '发送'}</button>
+                    <textarea class="wc-textarea wc-agent-input" rows="1" data-agent="input" placeholder="Nhập lệnh kiểm tra hoặc sửa, ví dụ: đối chiếu trang của một nhân vật với nguyên văn tương ứng…" ${busy ? 'disabled' : ''}></textarea>
+                    <button type="button" class="wc-btn wc-btn-primary wc-agent-send" data-agent="send" ${busy ? 'disabled' : ''}>${busy ? 'Đang làm việc…' : 'Gửi'}</button>
                 </div>
             </div>
         `;
@@ -323,7 +323,7 @@ export function createAgentTab(app) {
             rerender();
         });
         q('[data-agent="new-session"]')?.addEventListener('click', async () => {
-            const s = createAgentSession('新核查会话');
+            const s = createAgentSession('Phiên kiểm tra mới');
             sessions.unshift(s);
             currentId = s.id;
             await persistSession(s);
@@ -332,13 +332,13 @@ export function createAgentTab(app) {
         q('[data-agent="delete-session"]')?.addEventListener('click', async () => {
             const s = currentSession();
             if (!s) return;
-            if (!window.confirm(`删除会话「${s.title}」？对话记录会一并删除（不影响 Wiki 本身）。`)) return;
+            if (!window.confirm(`Xóa phiên "${s.title}"? Lịch sử hội thoại sẽ bị xóa theo (không ảnh hưởng bản thân Wiki).`)) return;
             await app.storage.del('agent_sessions', s.id);
             sessions = sessions.filter((x) => x.id !== s.id);
             currentId = null;
             sessionsLoaded = false;
             await loadSessions();
-            showToast('会话已删除');
+            showToast('Đã xóa phiên');
             rerender();
         });
         q('[data-agent="permission"]')?.addEventListener('change', async (e) => {
@@ -349,7 +349,7 @@ export function createAgentTab(app) {
                 return draft;
             });
             tools.setPermission(value);
-            showToast(`修改权限：${PERMISSION_LABELS[value]}`);
+            showToast(`Quyền sửa: ${PERMISSION_LABELS[value]}`);
             rerender();
         });
 
@@ -369,10 +369,10 @@ export function createAgentTab(app) {
             for (const id of ids) {
                 const res = await tools.confirmPendingWrite(id);
                 if (res.ok) okCount++;
-                if (s) s.messages.push({ role: 'tool', tool: '用户确认修改', content: res.text, ts: Date.now() });
+                if (s) s.messages.push({ role: 'tool', tool: 'Người dùng xác nhận sửa', content: res.text, ts: Date.now() });
             }
             if (s) await persistSession(s);
-            showToast(`已落盘 ${okCount}/${ids.length} 处修改`);
+            showToast(`Đã ghi ${okCount}/${ids.length} chỗ sửa`);
             rerender();
         });
         q('[data-agent="reject-all"]')?.addEventListener('click', async () => {
@@ -380,10 +380,10 @@ export function createAgentTab(app) {
             const s = currentSession();
             for (const id of ids) {
                 const res = tools.rejectPendingWrite(id);
-                if (s) s.messages.push({ role: 'tool', tool: '用户放弃修改', content: res.text, ts: Date.now() });
+                if (s) s.messages.push({ role: 'tool', tool: 'Người dùng bỏ sửa', content: res.text, ts: Date.now() });
             }
             if (s) await persistSession(s);
-            showToast(`已放弃 ${ids.length} 处修改`);
+            showToast(`Đã bỏ ${ids.length} chỗ sửa`);
             rerender();
         });
         container.querySelectorAll('[data-agent="confirm-write"]').forEach((btn) => {
@@ -391,7 +391,7 @@ export function createAgentTab(app) {
                 const res = await tools.confirmPendingWrite(btn.dataset.id);
                 const s = currentSession();
                 if (s) {
-                    s.messages.push({ role: 'tool', tool: '用户确认修改', content: res.text, ts: Date.now() });
+                    s.messages.push({ role: 'tool', tool: 'Người dùng xác nhận sửa', content: res.text, ts: Date.now() });
                     await persistSession(s);
                 }
                 showToast(res.text);
@@ -403,7 +403,7 @@ export function createAgentTab(app) {
                 const res = tools.rejectPendingWrite(btn.dataset.id);
                 const s = currentSession();
                 if (s) {
-                    s.messages.push({ role: 'tool', tool: '用户放弃修改', content: res.text, ts: Date.now() });
+                    s.messages.push({ role: 'tool', tool: 'Người dùng bỏ sửa', content: res.text, ts: Date.now() });
                     await persistSession(s);
                 }
                 showToast(res.text);
@@ -416,7 +416,7 @@ export function createAgentTab(app) {
             const s = currentSession();
             if (!text || !s || busy) return;
             busy = true;
-            statusText = '正在查页并比对原文…';
+            statusText = 'Đang tra trang và đối chiếu nguyên văn…';
             rerender();
             try {
                 tools.setPermission(app.settingsStore.get().agent?.permission || 'ask');
@@ -435,12 +435,12 @@ export function createAgentTab(app) {
                         }
                     }
                 });
-                if (s.messages.filter((m) => m.role === 'user').length === 1 && s.title === '新核查会话') {
+                if (s.messages.filter((m) => m.role === 'user').length === 1 && s.title === 'Phiên kiểm tra mới') {
                     s.title = text.slice(0, 20);
                 }
                 await persistSession(s);
             } catch (err) {
-                s.messages.push({ role: 'assistant', content: `执行出错：${err?.message || err}`, ts: Date.now() });
+                s.messages.push({ role: 'assistant', content: `Lỗi khi thực thi: ${err?.message || err}`, ts: Date.now() });
                 await persistSession(s);
             } finally {
                 busy = false;
@@ -463,19 +463,19 @@ export function createAgentTab(app) {
         if (!busy && !sessionsLoaded) {
             await loadSessions();
         }
-        // 支持从「全库体检」等页签一键带入核查任务（自动新建会话并可直接开跑）
+        // Hỗ trợ một chạm mang tác vụ kiểm tra từ các tab như "Kiểm tra toàn kho" sang (tự tạo phiên mới và có thể chạy ngay)
         if (payload && typeof payload.prompt === 'string' && payload.prompt.trim()) {
             const promptText = payload.prompt.trim();
             if (busy) {
                 paint(container);
                 const input = container.querySelector('[data-agent="input"]');
                 if (input) input.value = promptText;
-                showToast('维护助手正在处理上一条任务，已把体检清单填入输入框');
+                showToast('Trợ lý bảo trì đang xử lý tác vụ trước, đã điền danh sách kiểm tra vào ô nhập');
                 return;
             }
             const cur = currentSession();
             if (payload.newSession && cur && cur.messages.length > 0) {
-                const s = createAgentSession(payload.title || '体检问题核查');
+                const s = createAgentSession(payload.title || 'Kiểm tra các vấn đề phát hiện khi rà soát');
                 sessions.unshift(s);
                 currentId = s.id;
                 await persistSession(s);

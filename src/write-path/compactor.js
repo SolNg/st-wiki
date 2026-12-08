@@ -1,7 +1,7 @@
-// 独立归档整理与历史归档合回工具（与写入路径解耦）
+// Công cụ chỉnh lý lưu trữ độc lập và gộp lưu trữ lịch sử trở lại (tách rời khỏi đường ghi)
 //
-// - compactVaultFiles：按需把超长人物页的旧事实无损搬到 *-archive.md；
-// - mergeArchivesIntoMainPages：把历史遗留的 *-archive.md 无损合回人物主页并清理拆页。
+// - compactVaultFiles: khi cần, chuyển không mất mát các sự thật cũ của trang nhân vật quá dài sang *-archive.md;
+// - mergeArchivesIntoMainPages: gộp không mất mát các *-archive.md còn sót từ trước trở lại trang chính của nhân vật và dọn trang tách.
 
 import { parsePageMarkdown, serializePageMarkdown, parseSectionBullets, formatSectionBullets} from '../engine/markdown-ast.js';
 
@@ -25,8 +25,8 @@ function archiveRelPath(relPath) {
 return relPath.replace(/\.md$/, '-archive.md');
 }
 
-// 对全库执行一次预算整理：把人物页「已知事实」中超预算的最旧事实搬到归档页。
-// 返回 { files, report}，report 记录每页搬了多少条（0 搬动则 files 与入参等价）。
+// Chạy một lần chỉnh lý ngân sách cho toàn kho: chuyển các sự thật cũ nhất vượt ngân sách trong "Sự thật đã biết" của trang nhân vật sang trang lưu trữ.
+// Trả về { files, report}, report ghi mỗi trang đã chuyển bao nhiêu mục (chuyển 0 mục thì files tương đương tham số vào).
 export function compactVaultFiles(files, budgets = {}) {
 const out = {...files};
 const report = [];
@@ -35,7 +35,7 @@ for (const relPath of Object.keys(files)) {
 if (!relPath.startsWith('wiki/') ||!relPath.endsWith('.md') || relPath.endsWith('-archive.md')) continue;
 const page = parsePageMarkdown(files[relPath]);
 if (page.frontmatter.category!== 'character') continue;
-const factSec = page.sections.find((s) => s.heading === '已知事实');
+const factSec = page.sections.find((s) => s.heading === 'Sự thật đã biết');
 if (!factSec) continue;
 
 const keep = resolveKeepFacts(page, budgets);
@@ -46,7 +46,7 @@ const older = bullets.slice(0, bullets.length - keep);
 const recent = bullets.slice(bullets.length - keep);
 factSec.content = formatSectionBullets(recent);
 
-// 归档页：创建或追加，原文照搬（无损）
+// Trang lưu trữ: tạo mới hoặc nối thêm, chép nguyên văn (không mất mát)
 const arcPath = archiveRelPath(relPath);
 let arcPage;
 if (out[arcPath]) {
@@ -54,17 +54,17 @@ arcPage = parsePageMarkdown(out[arcPath]);
 } else {
 arcPage = {
 frontmatter: {
-title: `${page.frontmatter.title || relPath}·归档`,
+title: `${page.frontmatter.title || relPath} · Lưu trữ`,
 category: 'archive',
-summary: `${page.frontmatter.title || ''} 的历史事实归档（由预算整理搬入，原文无损保留）`,
+summary: `${page.frontmatter.title || ''} - lưu trữ sự thật lịch sử (do chỉnh lý ngân sách chuyển vào, giữ nguyên văn không mất mát)`,
 aliases: [], tags: [], status: '', tier: '', first_floor: '', updated_through: '', locked: false, locked_sections: [], sources: [], extra: {}
 },
 intro: '',
-sections: [{ heading: '归档事实', content: '', locked: false}]
+sections: [{ heading: 'Sự thật lưu trữ', content: '', locked: false}]
 };
 }
-let arcSec = arcPage.sections.find((s) => s.heading === '归档事实');
-if (!arcSec) { arcSec = { heading: '归档事实', content: '', locked: false}; arcPage.sections.push(arcSec);}
+let arcSec = arcPage.sections.find((s) => s.heading === 'Sự thật lưu trữ');
+if (!arcSec) { arcSec = { heading: 'Sự thật lưu trữ', content: '', locked: false}; arcPage.sections.push(arcSec);}
 const existing = new Set(parseSectionBullets(arcSec.content || ''));
 const toAdd = older.filter((b) =>!existing.has(b));
 const mergedArc = [...parseSectionBullets(arcSec.content || ''), ...toAdd].map((b, i) => {
@@ -82,7 +82,7 @@ report.push({ relPath, archiveRelPath: arcPath, title: page.frontmatter.title ||
 return { files: out, report};
 }
 
-/** 列出库里所有历史遗留的人物归档页（wiki/characters/*-archive.md）。 */
+/** Liệt kê mọi trang lưu trữ nhân vật còn sót từ trước trong kho (wiki/characters/*-archive.md). */
 export function listLegacyArchivePaths(files = {}) {
     return Object.keys(files || {})
         .filter((rp) => rp.startsWith('wiki/characters/') && rp.endsWith('-archive.md'))
@@ -90,8 +90,8 @@ export function listLegacyArchivePaths(files = {}) {
 }
 
 /**
- * 将历史遗留的 *-archive.md 无损合回对应人物主页面的「已知事实」小节（去重并按楼层升序排列），
- * 然后移除对应的归档拆页。返回 { files, report }。
+ * Gộp không mất mát các *-archive.md còn sót từ trước trở lại tiểu mục "Sự thật đã biết" của trang nhân vật chính tương ứng (khử trùng và sắp theo tầng tăng dần),
+ * sau đó gỡ các trang lưu trữ tách tương ứng. Trả về { files, report }.
  */
 export function mergeArchivesIntoMainPages(files = {}) {
     const out = { ...files };
@@ -104,17 +104,17 @@ export function mergeArchivesIntoMainPages(files = {}) {
     for (const arcPath of listLegacyArchivePaths(files)) {
         const mainPath = arcPath.replace(/-archive\.md$/, '.md');
         const arcPage = parsePageMarkdown(out[arcPath] || '');
-        const arcSec = arcPage.sections.find((s) => s.heading === '归档事实') || arcPage.sections[0];
+        const arcSec = arcPage.sections.find((s) => s.heading === 'Sự thật lưu trữ') || arcPage.sections[0];
         const arcBullets = arcSec ? parseSectionBullets(arcSec.content || '') : [];
 
         if (!out[mainPath]) {
-            // 若主页面已不存在，跳过不误删孤立归档
+            // Nếu trang chính không còn tồn tại thì bỏ qua, không xóa nhầm lưu trữ mồ côi
             continue;
         }
         const mainPage = parsePageMarkdown(out[mainPath]);
-        let factSec = mainPage.sections.find((s) => s.heading === '已知事实');
+        let factSec = mainPage.sections.find((s) => s.heading === 'Sự thật đã biết');
         if (!factSec) {
-            factSec = { heading: '已知事实', content: '', locked: false };
+            factSec = { heading: 'Sự thật đã biết', content: '', locked: false };
             mainPage.sections.push(factSec);
         }
         const mainBullets = parseSectionBullets(factSec.content || '');

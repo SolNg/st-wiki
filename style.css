@@ -1,9 +1,9 @@
-/* ST-WikiCore UI 样式：Apple 黑白简约 × Linear 暗黑精密结构
- * 严格遵循 ui-redesign 规范：
- * - 原生 light-dark() 色彩体系，无 .dark 重复规则，无渐变/霓虹阴影
- * - 原生 <dialog closedby="any"> + 手机底部抽屉 / 桌面双栏工作台
- * - 无障碍 Tabs：不在 [role="tabpanel"] 自身写 padding/border/bg，由 .wc-panel-inner 承载
- * - @container 响应式表格，390px 竖屏零横向溢出，输入框字号 >= 16px，热区 >= 42px
+/* Giao diện ST-WikiCore: đen trắng tối giản kiểu Apple × cấu trúc tối chính xác kiểu Linear
+ * Tuân thủ nghiêm quy chuẩn ui-redesign:
+ * - Hệ màu light-dark() gốc, không lặp quy tắc .dark, không gradient/bóng neon
+ * - <dialog closedby="any"> gốc + ngăn kéo đáy trên điện thoại / bàn làm việc hai cột trên desktop
+ * - Tabs tiếp cận được: không viết padding/border/bg lên chính [role="tabpanel"], để .wc-panel-inner đảm nhận
+ * - Bảng responsive @container, màn dọc 390px không tràn ngang, cỡ chữ ô nhập >= 16px, vùng chạm >= 42px
  */
 
 .wc-root,
@@ -62,7 +62,7 @@ dialog.wc-workspace *::after {
 }
 
 /* ===========================
- * QR 快捷栏入口与扩展管理抽屉（绝不占用酒馆顶栏）
+ * Lối vào thanh QR và ngăn kéo quản lý extension (tuyệt đối không chiếm thanh trên của Tavern)
  * =========================== */
 .wc-qr-btn {
     display: inline-flex !important;
@@ -165,7 +165,7 @@ dialog.wc-workspace *::after {
 }
 
 /* ===========================
- * 原生 <dialog> 模态工作台
+ * Bàn làm việc modal <dialog> gốc
  * =========================== */
 dialog.wc-workspace {
     margin: auto;
@@ -227,7 +227,7 @@ dialog.wc-workspace::backdrop {
     }
 }
 
-/* 顶部工作台标题栏 */
+/* Thanh tiêu đề bàn làm việc ở đầu */
 .wc-header {
     display: flex;
     align-items: center;
@@ -271,7 +271,7 @@ dialog.wc-workspace::backdrop {
 }
 
 /* ===========================
- * 无障碍页签栏（Tabs）
+ * Thanh tab tiếp cận được (Tabs)
  * =========================== */
 .wc-tablist {
     display: flex;
@@ -347,7 +347,7 @@ dialog.wc-workspace::backdrop {
     font-weight: 600;
 }
 
-/* 主内容滚区（严禁在 [role="tabpanel"] 本身写 padding/border/background） */
+/* Vùng cuộn nội dung chính (nghiêm cấm viết padding/border/background lên chính [role="tabpanel"]) */
 .wc-body {
     flex: 1 1 auto;
     display: flex;
@@ -395,7 +395,7 @@ dialog.wc-workspace::backdrop {
 }
 
 /* ===========================
- * 基础排版与分区容器
+ * Bố cục chữ cơ bản và container phân vùng
  * =========================== */
 .wc-section {
     border: 1px solid var(--wc-border);
@@ -423,7 +423,7 @@ dialog.wc-workspace::backdrop {
     letter-spacing: -0.01em;
 }
 
-/* 顶部指标条（1px 发丝分割网格，不套多余圆角卡） */
+/* Thanh chỉ số ở đầu (lưới chia vạch mảnh 1px, không bọc thẻ bo góc thừa) */
 .wc-metrics-bar {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -458,7 +458,7 @@ dialog.wc-workspace::backdrop {
     white-space: nowrap;
 }
 
-/* 通用按钮与分段控制器 */
+/* Nút chung và bộ điều khiển phân đoạn */
 .wc-btn {
     display: inline-flex;
     align-items: center;
@@ -573,7 +573,7 @@ dialog.wc-workspace::backdrop {
     font-weight: 600;
 }
 
-/* 表单控件（严格保障 16px 字号防止手机自动缩放，热区 >= 42px） */
+/* Điều khiển form (bảo đảm nghiêm cỡ chữ 16px để điện thoại không tự phóng to, vùng chạm >= 42px) */
 .wc-field {
     display: flex;
     flex-direction: column;
@@ -635,7 +635,7 @@ dialog.wc-workspace::backdrop {
     outline-offset: 0;
 }
 
-/* 完全接管滑动条外观，免疫酒馆全局 input[type="range"] 粗轨道样式污染 */
+/* Tiếp quản hoàn toàn giao diện thanh trượt, miễn nhiễm với style rãnh dày input[type="range"] toàn cục của Tavern */
 dialog.wc-workspace input[type="range"].wc-range,
 .wc-root input[type="range"].wc-range {
     -webkit-appearance: none !important;
@@ -718,7 +718,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
     flex-shrink: 0;
 }
 
-/* 栅格布局 */
+/* Bố cục lưới */
 .wc-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -757,7 +757,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
     min-width: 0;
 }
 
-/* 1px 发丝线列表（反 AI 味：列表项不套多余圆角白卡） */
+/* Danh sách vạch mảnh 1px (chống "vị AI": mục danh sách không bọc thẻ trắng bo góc thừa) */
 .wc-list {
     display: flex;
     flex-direction: column;
@@ -815,7 +815,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
     background: var(--wc-hover);
 }
 
-/* 状态标签与芯片 */
+/* Nhãn trạng thái và chip */
 .wc-tag {
     display: inline-flex;
     align-items: center;
@@ -873,7 +873,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
     border-color: var(--wc-btn-bg);
 }
 
-/* 提示横幅（引导未配 API / 冷启动 / 告警） */
+/* Băng rôn nhắc nhở (hướng dẫn chưa cấu hình API / khởi động nguội / cảnh báo) */
 .wc-banner {
     display: flex;
     align-items: center;
@@ -901,7 +901,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
     background: var(--wc-danger-bg);
 }
 
-/* 进度条与日志窗 */
+/* Thanh tiến độ và cửa sổ nhật ký */
 .wc-progress {
     width: 100%;
     height: 6px;
@@ -932,7 +932,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
 }
 
 /* ===========================
- * 容器查询响应式表格（@container）
+ * Bảng responsive theo container query (@container)
  * =========================== */
 .wc-table-wrap {
     container-type: inline-size;
@@ -1001,7 +1001,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
 }
 
 /* ===========================
- * 页签 2：双栏 Wiki 编辑器布局
+ * Tab 2: bố cục trình biên tập Wiki hai cột
  * =========================== */
 .wc-wiki-layout {
     display: grid;
@@ -1134,7 +1134,7 @@ dialog.wc-workspace input[type="range"].wc-range:focus-visible::-webkit-slider-t
     padding-left: 18px;
 }
 
-/* 原楼层浮窗 & 二级条目详情弹窗（修复窄屏长标题挤压关闭按钮问题） */
+/* Cửa sổ nổi tầng gốc & popup chi tiết mục cấp hai (sửa lỗi tiêu đề dài chèn ép nút đóng trên màn hẹp) */
 dialog.wc-floor-popover,
 dialog.wc-item-modal {
     margin: auto;
@@ -1169,7 +1169,7 @@ dialog.wc-item-modal .wc-title {
     white-space: nowrap;
 }
 
-/* 红绿 Diff 代码视图 */
+/* Khung xem mã Diff đỏ xanh */
 .wc-diff-view {
     border: 1px solid var(--wc-border);
     border-radius: 10px;
@@ -1252,7 +1252,7 @@ dialog.wc-item-modal .wc-title {
 }
 
 /* ===========================
- * 精简概览与调度：置顶日志、折叠参数、维护列表
+ * Tổng quan và điều phối gọn: nhật ký ghim đầu, tham số gập, danh sách bảo trì
  * =========================== */
 .wc-activity-card {
     gap: 10px;
@@ -1302,13 +1302,13 @@ dialog.wc-item-modal .wc-title {
 }
 
 .wc-disclosure > summary::after {
-    content: "展开";
+    content: "Mở";
     font-size: 12px;
     opacity: 0.7;
 }
 
 .wc-disclosure[open] > summary::after {
-    content: "收起";
+    content: "Thu gọn";
 }
 
 .wc-disclosure-body {
@@ -1351,7 +1351,7 @@ dialog.wc-item-modal .wc-title {
 }
 
 /* ===========================
- * Wiki 维护助手：完整对话工作台（Apple 黑白简约）
+ * Trợ lý bảo trì Wiki: bàn làm việc hội thoại đầy đủ (đen trắng tối giản kiểu Apple)
  * =========================== */
 .wc-agent-shell {
     display: flex;
@@ -1585,7 +1585,7 @@ dialog.wc-workspace .wc-agent-perm-select {
 }
 
 /* ===========================
- * 输入栏上方发送进度与实时等待计时条
+ * Thanh tiến độ gửi và bộ đếm thời gian chờ thực phía trên ô nhập
  * =========================== */
 .wc-send-status {
     display: flex;
@@ -1776,14 +1776,14 @@ dialog.wc-workspace .wc-agent-perm-select {
         font-size: 11.5px;
     }
 
-    /* 手机竖屏先隐藏次要元信息，保留完整阶段链与等待秒数 */
+    /* Màn dọc điện thoại ẩn trước siêu thông tin phụ, giữ đủ chuỗi giai đoạn và số giây chờ */
     .wc-send-meta {
         display: none !important;
     }
 }
 
 @media (max-width: 360px) {
-    /* 极窄屏才收起前置已完成阶段，确保当前阶段与等待秒数绝不被挤压 */
+    /* Chỉ màn cực hẹp mới thu gọn các giai đoạn đã xong phía trước, bảo đảm giai đoạn hiện tại và số giây chờ không bao giờ bị chèn ép */
     .wc-send-step[data-status="done"]:not(:last-child),
     .wc-send-step[data-status="done"]:not(:last-child) + .wc-send-arrow {
         display: none;

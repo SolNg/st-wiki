@@ -1,4 +1,4 @@
-// 持久化断点异步编译队列与待审队列管理（防切后台丢任务、支持暂停/继续/取消与 WakeLock）
+// Hàng đợi biên soạn bất đồng bộ lưu bền có điểm dừng và quản lý hàng chờ duyệt (chống mất tác vụ khi chuyển nền, hỗ trợ tạm dừng/tiếp tục/hủy và WakeLock)
 
 import { DEFAULT_PROMPTS } from '../config/defaults.js';
 import {
@@ -26,12 +26,12 @@ import { listSynthesisCandidates, synthesizeCharacterProfile } from './profile-s
 import { evaluateReviewGate, runCombinedLint } from './rp-lint.js';
 import { parsePageMarkdown, serializePageMarkdown } from '../engine/markdown-ast.js';
 
-// 待审合入时的三方合并（base=生成待审时的旧版，current=当前主库，incoming=待审的新版）：
-// - current 与 base 相同（没人动过）-> 直接用 incoming
-// - current 已等于 incoming -> 跳过
-// - 两边都改过同一页 -> 按小节做行级并集合并：保留 current 的全部行，
-//   把 incoming 中相对 base 新增、且 current 没有的行按小节追加进去。
-// 这样乱序/迟到审批也不会再用旧快照整页覆盖新内容。
+// Hợp nhất ba bên khi nhập mục chờ duyệt (base=bản cũ lúc sinh mục chờ duyệt, current=kho chính hiện tại, incoming=bản mới chờ duyệt):
+// - current giống base (chưa ai động vào) -> dùng thẳng incoming
+// - current đã bằng incoming -> bỏ qua
+// - hai bên cùng sửa một trang -> hợp nhất hợp tập theo dòng trong từng tiểu mục: giữ mọi dòng của current,
+//   rồi nối thêm theo tiểu mục các dòng mà incoming mới thêm so với base và current chưa có.
+// Như vậy duyệt lộn thứ tự/duyệt muộn cũng không còn dùng snapshot cũ ghi đè cả trang lên nội dung mới.
 export function threeWayMergeFile(base, current, incoming) {
     if (incoming === undefined) return current;
     if (current === incoming) return current;
@@ -57,7 +57,7 @@ export function threeWayMergeFile(base, current, incoming) {
                 changed = true;
             }
         }
-        // 合并 frontmatter 中可累加的数组字段（aliases / sources），避免仅改元数据却无小节新增时丢失
+        // Hợp nhất các trường mảng có thể cộng dồn trong frontmatter (aliases / sources), tránh mất khi chỉ sửa metadata mà không có tiểu mục mới thêm
         for (const listKey of ['aliases', 'sources']) {
             const baseArr = new Set(Array.isArray(basePage.frontmatter?.[listKey]) ? basePage.frontmatter[listKey] : []);
             const curArr = Array.isArray(curPage.frontmatter?.[listKey]) ? [...curPage.frontmatter[listKey]] : [];
@@ -73,7 +73,7 @@ export function threeWayMergeFile(base, current, incoming) {
             if (curArr.length && curPage.frontmatter) curPage.frontmatter[listKey] = curArr;
         }
         return changed ? serializePageMarkdown(curPage) : current;
-    } catch { /* 解析失败走行级兜底 */ }
+    } catch { /* Phân tích lỗi thì đi đường chốt chặn theo dòng */ }
     const baseSet = new Set(String(base || '').split('\n').map((l) => l.trim()));
     const curSet = new Set(String(current).split('\n').map((l) => l.trim()));
     const extra = String(incoming).split('\n').filter((l) => l.trim() && !baseSet.has(l.trim()) && !curSet.has(l.trim()));
@@ -185,7 +185,7 @@ export class CompileJobQueue {
     async loadPersisted() {
         const savedJobs = await this.storage.get('jobs_reviews', QUEUE_STATE_KEY);
         if (Array.isArray(savedJobs)) {
-            // 上次切后台/崩溃前停在 running 的任务自动恢复为 pending，支持断点续跑
+            // Tác vụ dừng ở running trước lần chuyển nền/crash trước đó tự khôi phục về pending, hỗ trợ chạy tiếp từ điểm dừng
             this.jobs = savedJobs.map((j) => (j.status === 'running' ? { ...j, status: 'pending' } : j));
         }
         const savedReviews = await this.storage.get('jobs_reviews', REVIEWS_KEY);
@@ -206,7 +206,7 @@ export class CompileJobQueue {
             if (document.visibilityState === 'visible' && !this.isRunning && !this.isPaused) {
                 const hasPending = this.jobs.some((j) => j.status === 'pending');
                 if (hasPending) {
-                    this._pushLog('回到前台，自动续跑中断的编译批次…');
+                    this._pushLog('Trở lại tiền cảnh, đang tự chạy tiếp các lô biên soạn bị gián đoạn…');
                     this.processQueue();
                 }
             }
@@ -219,7 +219,7 @@ export class CompileJobQueue {
         try {
             this._wakeLockSentinel = await navigator.wakeLock.request('screen');
         } catch {
-            // 浏览器不支持或无权限时静默忽略
+            // Trình duyệt không hỗ trợ hoặc không có quyền thì âm thầm bỏ qua
         }
     }
 
@@ -234,7 +234,7 @@ export class CompileJobQueue {
         }
     }
 
-    // 检查是否触发自动后台增量编译
+    // Kiểm tra xem có kích hoạt biên soạn tăng dần tự động ở nền không
     async checkAutoTrigger(messages) {
         const settings = this.settingsStore.get();
         if (!settings.enabled || settings.runner.mode !== 'auto') return false;
@@ -242,7 +242,7 @@ export class CompileJobQueue {
 
         const head = await this.vcs.getHeadCommit();
         const compiledThrough = Number(head?.compiledThrough ?? 0);
-        const validCount = totalFloors(messages); // 楼层口径 = chat 数组位置；/hide 楼也要计入，否则 compiledThrough 与切片下标错位
+        const validCount = totalFloors(messages); // Cách tính tầng = vị trí trong mảng chat; tầng /hide cũng phải tính vào, nếu không compiledThrough lệch với chỉ số lát cắt
         const batchSize = Math.max(2, Number(settings.runner.batchSize ?? 20));
         const bufferSize = Math.max(0, Number(settings.runner.bufferSize ?? 4));
 
@@ -262,7 +262,7 @@ export class CompileJobQueue {
 
         const hasApi = await this.settingsStore.hasConfiguredApi();
         if (!hasApi) {
-            this._pushLog('检测到待编译积压，但尚未配置副模型 API，跳过自动触发。');
+            this._pushLog('Phát hiện có tồn đọng chờ biên soạn, nhưng chưa cấu hình API model phụ, bỏ qua tự kích hoạt.');
             return false;
         }
 
@@ -270,7 +270,7 @@ export class CompileJobQueue {
         return true;
     }
 
-    // 任意区间跑批（自动按 batchSize 切片并持久化，支持断点续跑）
+    // Chạy lô cho khoảng bất kỳ (tự cắt theo batchSize và lưu bền, hỗ trợ chạy tiếp từ điểm dừng)
     async enqueueRange({ startFloor, endFloor, batchSize = null, source = 'manual', autoStart = true }) {
         const settings = this.settingsStore.get();
         const step = Math.max(1, Number(batchSize ?? settings.runner.batchSize ?? 20));
@@ -299,7 +299,7 @@ export class CompileJobQueue {
         this.jobs.push(...newJobs);
         this.isPaused = false;
         await this._persist();
-        this._pushLog(`已加入 ${newJobs.length} 个编译批次（F${s}–F${e}）`);
+        this._pushLog(`Đã thêm ${newJobs.length} lô biên soạn (F${s}–F${e})`);
         this._emit('enqueued');
 
         if (autoStart && !this.isRunning) {
@@ -311,9 +311,9 @@ export class CompileJobQueue {
     pause() {
         this.isPaused = true;
         if (this._abortController) {
-            this._abortController.abort(new Error('用户暂停'));
+            this._abortController.abort(new Error('Người dùng tạm dừng'));
         }
-        this._pushLog('已暂停后续批次');
+        this._pushLog('Đã tạm dừng các lô tiếp theo');
         this._emit('paused');
     }
 
@@ -322,18 +322,18 @@ export class CompileJobQueue {
         for (const j of this.jobs) {
             if (j.status === 'paused') j.status = 'pending';
         }
-        this._pushLog('继续执行待处理批次');
+        this._pushLog('Tiếp tục thực thi các lô đang chờ');
         this.processQueue();
     }
 
     async cancelAll() {
         this.isPaused = false;
         if (this._abortController) {
-            this._abortController.abort(new Error('用户取消'));
+            this._abortController.abort(new Error('Người dùng hủy'));
         }
         this.jobs = this.jobs.filter((j) => j.status === 'done' || j.status === 'review');
         await this._persist();
-        this._pushLog('已取消全部未完成批次');
+        this._pushLog('Đã hủy toàn bộ các lô chưa hoàn tất');
         this._emit('cancelled');
     }
 
@@ -347,7 +347,7 @@ export class CompileJobQueue {
             while (!this.isPaused) {
                 const activeVaultId = this.vcs.activeVaultId;
                 const activeChatId = this._getCurrentChatId();
-                // 严禁跨聊天取任务：只执行属于当前激活记忆库与当前聊天的待处理批次
+                // Tuyệt đối không lấy tác vụ xuyên chat: chỉ thực thi các lô đang chờ thuộc kho ký ức đang hoạt động và chat hiện tại
                 const nextJob = this.jobs.find((j) =>
                     j.status === 'pending'
                     && (!j.vaultId || j.vaultId === activeVaultId)
@@ -386,7 +386,7 @@ export class CompileJobQueue {
                     nextJob.status = 'failed';
                     nextJob.error = String(err?.message || err);
                     await this._persist();
-                    this._pushLog(`批次 ${nextJob.batchId} 失败：${nextJob.error}`);
+                    this._pushLog(`Lô ${nextJob.batchId} thất bại: ${nextJob.error}`);
                     break;
                 } finally {
                     this._abortController = null;
@@ -399,7 +399,7 @@ export class CompileJobQueue {
         }
     }
 
-    // 核心四段式编译执行器（也可在单测中注入 customChangeset 或 mock fetchImpl 直接测试）
+    // Bộ thực thi biên soạn bốn giai đoạn cốt lõi (cũng có thể tiêm customChangeset hoặc mock fetchImpl trong unit test để test trực tiếp)
     async executeSingleBatch({
         startFloor,
         endFloor,
@@ -418,25 +418,25 @@ export class CompileJobQueue {
         await this.vaultManager.init();
         const head = await this.vcs.getHeadCommit();
         if (!head) {
-            throw new Error('当前未初始化记忆库，请先初始化或启动冷启动向导');
+            throw new Error('Hiện chưa khởi tạo kho ký ức, hãy khởi tạo hoặc chạy trình hướng dẫn khởi động nguội trước');
         }
         const targetVaultId = expectedVaultId || head.vaultId;
         const targetChatId = expectedChatId || this._getCurrentChatId();
         if (!this._isSameChatAndVault(targetVaultId, targetChatId)) {
-            throw new Error('当前聊天已切换，取消执行旧聊天编译任务以防串库');
+            throw new Error('Chat hiện tại đã đổi, hủy thực thi tác vụ biên soạn của chat cũ để tránh trộn kho');
         }
 
-        // Step 0：切出只读 raw/chats/fXXXX-YYYY.md，同时按自定义闭合标签过滤清洗文本供副模型抽取
-        this._pushLog(`[${batchId}] Step 0: 生成只读原文切片 ${rawRelPath}`);
+        // Step 0: cắt ra raw/chats/fXXXX-YYYY.md chỉ-đọc, đồng thời lọc làm sạch văn bản theo thẻ đóng tự định nghĩa để model phụ trích xuất
+        this._pushLog(`[${batchId}] Step 0: tạo lát cắt nguyên văn chỉ-đọc ${rawRelPath}`);
         const stripTags = settings?.prompts?.stripTags;
         const rawMarkdown = formatRawBatchMarkdown(messages, startFloor, endFloor, { sanitize: false });
         const cleanedBatchForLlm = formatRawBatchMarkdown(messages, startFloor, endFloor, { sanitize: true, stripTags });
 
-        // Step 1：副 API 结构化抽取（或使用单测注入的 changeset）
+        // Step 1: API phụ trích xuất có cấu trúc (hoặc dùng changeset do unit test tiêm vào)
         const tStep1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         let changeset = customChangeset;
         if (!changeset) {
-            this._pushLog(`[${batchId}] Step 1: 调用副模型抽取结构化变更 JSON（清洗后 ${cleanedBatchForLlm.length} 字符）`);
+            this._pushLog(`[${batchId}] Step 1: gọi model phụ trích xuất JSON thay đổi có cấu trúc (sau làm sạch ${cleanedBatchForLlm.length} ký tự)`);
             const headFilesForBrief = await this.vcs.getActiveFiles().catch(() => null);
             const entityIndex = buildEntityBriefTable(this.vaultManager, 120, headFilesForBrief);
             const promptMessages = buildExtractionMessages({
@@ -462,25 +462,25 @@ export class CompileJobQueue {
         }
         const step1Sec = (((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStep1) / 1000).toFixed(1);
 
-        // Step 2：代码级确定性合并（含 🔒 锁保护、witnesses 防全知推导、非事实物理隔离；
-        // 批量跑批期间使用本地毫秒级确定性折叠，避免多角色串行重调 API 导致耗时雪崩）
+        // Step 2: hợp nhất tất định ở tầng code (gồm bảo vệ khóa 🔒, witnesses chống suy diễn toàn tri, cách ly vật lý phi sự thật;
+        // trong lúc chạy lô hàng loạt dùng gấp gọn tất định cục bộ cấp mili giây, tránh gọi lại API tuần tự cho nhiều nhân vật gây tuyết lở thời gian)
         const tStep2 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        this._pushLog(`[${batchId}] Step 2: 代码确定性合并与防全知校验（Step 1 用时 ${step1Sec}s）`);
+        this._pushLog(`[${batchId}] Step 2: hợp nhất tất định bằng code và kiểm tra chống toàn tri (Step 1 mất ${step1Sec}s)`);
         let currentFiles = await this.vcs.readTreeFiles(head.tree);
 
-        // 区间重编：目标区间已在 compiledThrough 之内（以前编过），先按楼层标记摘除该区间的
-        // 旧事实再合并新 changeset，否则旧错事实永不消失、新旧还会重复累积。
-        // 只摘引用楼层落在区间内的行，别区间的事实一条不动。
+        // Biên soạn lại khoảng: khoảng đích đã nằm trong compiledThrough (từng biên soạn), trước tiên gỡ theo mốc tầng các
+        // sự thật cũ của khoảng đó rồi mới hợp nhất changeset mới, nếu không sự thật sai cũ không bao giờ mất, cũ mới còn tích tụ trùng lặp.
+        // Chỉ gỡ các dòng có tầng trích dẫn nằm trong khoảng, sự thật của khoảng khác không động một dòng.
         const isRecompileRange = endFloor <= Number(head.compiledThrough || 0);
         if (isRecompileRange) {
             const purged = purgeFloorRangeFromFiles(currentFiles, startFloor, endFloor);
             if (purged.removed > 0) {
-                this._pushLog(`[${batchId}] 区间重编：已先摘除旧区间 ${purged.removed} 条带楼层标记的内容，再写入新结果`);
+                this._pushLog(`[${batchId}] Biên soạn lại khoảng: đã gỡ trước ${purged.removed} dòng có mốc tầng của khoảng cũ, rồi mới ghi kết quả mới`);
                 currentFiles = purged.files;
             }
         }
 
-        // Step 2 必须是纯代码合并：不再传 polishFn，副模型润色/折叠已拆到独立预算整理组件
+        // Step 2 bắt buộc là hợp nhất bằng code thuần: không truyền polishFn nữa, phần model phụ trau chuốt/gấp gọn đã tách sang thành phần chỉnh lý ngân sách độc lập
         const polishFn = null;
 
         const merged = await mergeChangeset({
@@ -499,8 +499,8 @@ export class CompileJobQueue {
         }
         const step2Ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStep2);
 
-        // Step 3：影子库双重体检（C++ wiki_lint + JS rp_lint）与风控分流
-        this._pushLog(`[${batchId}] Step 3: StagingVault 影子库双重体检（Step 2 用时 ${step2Ms}ms）`);
+        // Step 3: kiểm tra kép trên kho bóng (C++ wiki_lint + JS rp_lint) và phân luồng kiểm soát rủi ro
+        this._pushLog(`[${batchId}] Step 3: kiểm tra kép trên kho bóng StagingVault (Step 2 mất ${step2Ms}ms)`);
         const staging = this.vaultManager.createStagingVault();
         const rawHashes = {};
         for (const [k, v] of Object.entries(merged.nextFiles)) {
@@ -526,14 +526,14 @@ export class CompileJobQueue {
         const elapsedMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
         const compiledThrough = Math.max(Number(head.compiledThrough || 0), endFloor);
 
-        // 落盘前硬校验：编译期间若切换了聊天，绝不激活旧库、绝不写新聊天的 chatMetadata、绝不隐藏新聊天的楼层；
-        // 把成果安全封存至原 vault 的待审队列，切回原聊天后一键合入不浪费 API 费用。
+        // Kiểm tra cứng trước khi ghi: nếu trong lúc biên soạn đã chuyển chat, tuyệt không kích hoạt kho cũ, tuyệt không ghi chatMetadata của chat mới, tuyệt không ẩn tầng của chat mới;
+        // niêm phong an toàn thành quả vào hàng chờ duyệt của vault gốc, chuyển về chat gốc rồi một chạm là nhập, không phí tiền API.
         const switchedContext = !this._isSameChatAndVault(targetVaultId, targetChatId);
         if (gate.needsReview || switchedContext) {
-            // 绝不移动主库 HEAD！销毁影子实例，存入原库待审队列等待人工确认
+            // Tuyệt không dời HEAD của kho chính! Hủy instance bóng, lưu vào hàng chờ duyệt của kho gốc chờ người xác nhận
             staging.dispose();
             const reasons = switchedContext
-                ? ['编译期间检测到已切换聊天，为防串库已安全封存至原聊天待审队列', ...(gate.reasons || [])]
+                ? ['Trong lúc biên soạn phát hiện đã chuyển chat, để tránh trộn kho đã niêm phong an toàn vào hàng chờ duyệt của chat gốc', ...(gate.reasons || [])]
                 : gate.reasons;
             const reviewItem = {
                 id: generateId('rev'),
@@ -553,7 +553,7 @@ export class CompileJobQueue {
             };
             this.reviews.unshift(reviewItem);
             await this._persist();
-            this._pushLog(`[${batchId}] ${switchedContext ? '检测到聊天已切换，已安全封存至原库待审（未改动当前聊天）' : `命中审核规则，已转入【待审队列】（${reasons[0]}）`}`);
+            this._pushLog(`[${batchId}] ${switchedContext ? 'Phát hiện chat đã chuyển, đã niêm phong an toàn vào hàng chờ duyệt của kho gốc (không thay đổi chat hiện tại)' : `Trúng quy tắc duyệt, đã chuyển vào [Hàng chờ duyệt] (${reasons[0]})`}`);
             this._emit('review-added');
             return {
                 queuedForReview: true,
@@ -562,11 +562,11 @@ export class CompileJobQueue {
                 lintReport: combinedLint,
                 protectedLogs: merged.protectedLogs,
                 elapsedMs,
-                summary: switchedContext ? '已切聊安全转待审' : `待人工审核：${reasons[0]}`
+                summary: switchedContext ? 'Đã chuyển chat, chuyển an toàn sang chờ duyệt' : `Chờ người duyệt: ${reasons[0]}`
             };
         }
 
-        // 无高风险 & 0 ERROR & 仍在同一聊天：自动晋升 StagingVault -> MainVault，生成新 Commit 与二进制快照
+        // Không có rủi ro cao & 0 ERROR & vẫn ở cùng chat: tự thăng StagingVault -> MainVault, sinh Commit mới và snapshot nhị phân
         const boundaryAnchor = computeFloorBoundaryAnchor(messages, compiledThrough);
         const commit = await this.vcs.createCommit({
             vaultId: head.vaultId,
@@ -576,7 +576,7 @@ export class CompileJobQueue {
             floorRange: [startFloor, endFloor],
             compiledThrough,
             source,
-            summary: `${batchId}：${(changeset.episode_summary || '增量编译入库').slice(0, 70)}`,
+            summary: `${batchId}: ${(changeset.episode_summary || 'Biên soạn tăng dần và nhập kho').slice(0, 70)}`,
             changeset,
             boundaryAnchor,
             stagingVault: staging,
@@ -589,7 +589,7 @@ export class CompileJobQueue {
             }
             await this._autoHideAfterCompile(commit, batchId, { targetVaultId, targetChatId });
         }
-        this._pushLog(`[${batchId}] 编译完成并自动入库（${elapsedMs}ms，变更 ${merged.fileDiffs.length} 个文件）`);
+        this._pushLog(`[${batchId}] Biên soạn xong và tự nhập kho (${elapsedMs}ms, thay đổi ${merged.fileDiffs.length} file)`);
         return {
             queuedForReview: false,
             commit,
@@ -600,17 +600,17 @@ export class CompileJobQueue {
         };
     }
 
-    // 人工审批通过某条待审变更（支持按文件勾选与行内微调后的文件内容）
-    // 安全约束：
-    // 1. 强制按楼层顺序审批：同库还有更早的待审批次时拒绝合入，防止旧快照覆盖新内容
-    // 2. 合入以「当前主库」为底，按文件做三方合并（见 threeWayMergeFile），绝不整库覆盖
-    // 3. 合入/驳回后同步更新对应批次任务状态，避免概览里永远挂着 review
+    // Người duyệt thông qua một thay đổi chờ duyệt (hỗ trợ chọn theo file và nội dung file sau khi tinh chỉnh trong dòng)
+    // Ràng buộc an toàn:
+    // 1. Bắt buộc duyệt theo thứ tự tầng: cùng kho còn lô chờ duyệt sớm hơn thì từ chối nhập, tránh snapshot cũ ghi đè nội dung mới
+    // 2. Nhập lấy "kho chính hiện tại" làm nền, hợp nhất ba bên theo từng file (xem threeWayMergeFile), tuyệt không ghi đè cả kho
+    // 3. Sau khi nhập/bác bỏ thì đồng bộ trạng thái tác vụ lô tương ứng, tránh trong Tổng quan treo mãi trạng thái review
     async approveReview(reviewId, approvedDiffsMap = null, { force = false } = {}) {
         const idx = this.reviews.findIndex((r) => r.id === reviewId);
-        if (idx < 0) throw new Error('待审项不存在');
+        if (idx < 0) throw new Error('Mục chờ duyệt không tồn tại');
         const rev = this.reviews[idx];
         if (rev.vaultId && this.vcs.activeVaultId && rev.vaultId !== this.vcs.activeVaultId) {
-            throw new Error('该待审项属于其他聊天记忆库，请先切回对应聊天后再审批合入');
+            throw new Error('Mục chờ duyệt này thuộc kho ký ức của chat khác, hãy chuyển về chat tương ứng rồi mới duyệt nhập');
         }
 
         if (!force) {
@@ -618,7 +618,7 @@ export class CompileJobQueue {
                 && (!r.vaultId || !rev.vaultId || r.vaultId === rev.vaultId)
                 && Number(r.floorRange?.[0] ?? Infinity) < Number(rev.floorRange?.[0] ?? Infinity));
             if (earlier.length) {
-                throw new Error(`请先审批更早的批次 ${earlier.map((r) => r.batchId).join('、')}，乱序审批会让旧内容覆盖新内容`);
+                throw new Error(`Hãy duyệt các lô sớm hơn trước ${earlier.map((r) => r.batchId).join(', ')}, duyệt lộn thứ tự sẽ khiến nội dung cũ ghi đè nội dung mới`);
             }
         }
 
@@ -628,8 +628,8 @@ export class CompileJobQueue {
         const conflictPaths = [];
 
         if (approvedDiffsMap && typeof approvedDiffsMap === 'object') {
-            // UI 勾选模式：approvedDiffsMap 是用户确认后的文件全文（以待审生成时为底）。
-            // 仍须与当前主库三方合并，不能直接覆盖主库里更新的版本。
+            // Chế độ chọn của UI: approvedDiffsMap là toàn văn file sau khi người dùng xác nhận (lấy lúc sinh mục chờ duyệt làm nền).
+            // Vẫn phải hợp nhất ba bên với kho chính hiện tại, không được ghi đè thẳng lên phiên bản mới hơn trong kho chính.
             const diffByPath = new Map((rev.fileDiffs || []).map((d) => [d.relPath, d]));
             for (const [relPath, content] of Object.entries(approvedDiffsMap)) {
                 if (content === null) { delete finalFiles[relPath]; continue; }
@@ -646,7 +646,7 @@ export class CompileJobQueue {
                 else finalFiles[d.relPath] = merged;
             }
         } else if (rev.nextFiles) {
-            // 旧版待审项（存有整库快照）：逐文件三方合并兜底，避免整库 Object.assign 覆盖
+            // Mục chờ duyệt bản cũ (lưu snapshot cả kho): hợp nhất ba bên từng file làm chốt chặn, tránh Object.assign cả kho ghi đè
             for (const [relPath, content] of Object.entries(rev.nextFiles)) {
                 if (baseFiles[relPath] === content) continue;
                 finalFiles[relPath] = threeWayMergeFile(undefined, baseFiles[relPath], content);
@@ -654,7 +654,7 @@ export class CompileJobQueue {
         }
 
         if (conflictPaths.length) {
-            this._pushLog(`[${rev.batchId}] 有 ${conflictPaths.length} 个文件与当前主库有分叉，已按小节并集合入：${conflictPaths.join('、')}`);
+            this._pushLog(`[${rev.batchId}] Có ${conflictPaths.length} file đã rẽ nhánh so với kho chính hiện tại, đã nhập theo hợp tập tiểu mục: ${conflictPaths.join(', ')}`);
         }
 
         const nextCompiled = Math.max(Number(head?.compiledThrough || 0), Number(rev.compiledThrough || 0));
@@ -668,7 +668,7 @@ export class CompileJobQueue {
             floorRange: rev.floorRange,
             compiledThrough: nextCompiled,
             source: rev.source || 'auto',
-            summary: `[已审] ${rev.batchId}：${(rev.changeset?.episode_summary || '人工审核入库').slice(0, 64)}`,
+            summary: `[Đã duyệt] ${rev.batchId}: ${(rev.changeset?.episode_summary || 'Người duyệt nhập kho').slice(0, 64)}`,
             changeset: rev.changeset,
             boundaryAnchor,
             activate: true
@@ -676,7 +676,7 @@ export class CompileJobQueue {
 
         this.reviews.splice(idx, 1);
         const job = this.jobs.find((j) => j.batchId === rev.batchId && j.status === 'review');
-        if (job) { job.status = 'done'; job.summary = `已审批合入 ${rev.batchId}`; }
+        if (job) { job.status = 'done'; job.summary = `Đã duyệt nhập ${rev.batchId}`; }
         await this._persist();
         if (typeof this._onCommitPersisted === 'function') {
             await this._onCommitPersisted(commit);
@@ -685,12 +685,12 @@ export class CompileJobQueue {
             targetVaultId: commit.vaultId,
             targetChatId: commit.chatId || this._getCurrentChatId()
         });
-        this._pushLog(`已审批合入 ${rev.batchId}`);
+        this._pushLog(`Đã duyệt nhập ${rev.batchId}`);
         this._emit('review-resolved');
         return commit;
     }
 
-    // 编译/审批落盘后，按开关自动隐藏已总结且超出 overlap 缓冲的旧楼层（对应酒馆 /hide）并记账
+    // Sau khi biên soạn/duyệt ghi xong, theo công tắc tự ẩn các tầng cũ đã tóm tắt nằm ngoài vùng đệm overlap (tương ứng /hide của Tavern) và ghi sổ
     async _autoHideAfterCompile(commit, label = '', { targetVaultId = null, targetChatId = '' } = {}) {
         const settings = this.settingsStore.get();
         if (settings?.runner?.autoHideCompiledFloors === false) return null;
@@ -710,36 +710,36 @@ export class CompileJobQueue {
                 }
                 const rangeText = formatAutoHideRanges(res.ranges);
                 const prefix = label ? `[${label}] ` : '';
-                this._pushLog(`${prefix}已自动隐藏 ${res.hiddenCount} 楼（酒馆 ${rangeText}，保留最近 ${overlap} 楼原文缓冲）`);
+                this._pushLog(`${prefix}Đã tự động ẩn ${res.hiddenCount} tầng (Tavern ${rangeText}, giữ vùng đệm nguyên văn ${overlap} tầng gần nhất)`);
             }
             return res;
         } catch (err) {
-            this._pushLog(`自动隐藏已编译楼层跳过：${err?.message || err}`);
+            this._pushLog(`Bỏ qua tự động ẩn tầng đã biên soạn: ${err?.message || err}`);
             return null;
         }
     }
 
-    // 手动一键按当前编译进度隐藏已总结楼层（保留最近 overlap 楼原文）
+    // Một chạm thủ công ẩn các tầng đã tóm tắt theo tiến độ biên soạn hiện tại (giữ nguyên văn overlap tầng gần nhất)
     async hideCompiledFloorsNow() {
         const head = await this.vcs.getHeadCommit();
         const compiledThrough = Number(head?.compiledThrough ?? 0);
         if (compiledThrough <= 0) {
-            return { ok: false, hiddenCount: 0, ranges: [], reason: '尚无已编译楼层' };
+            return { ok: false, hiddenCount: 0, ranges: [], reason: 'Chưa có tầng nào được biên soạn' };
         }
         const stContext = this.stContextProvider ? this.stContextProvider() : null;
         if (!stContext || !Array.isArray(stContext.chat)) {
-            return { ok: false, hiddenCount: 0, ranges: [], reason: '未检测到酒馆聊天上下文' };
+            return { ok: false, hiddenCount: 0, ranges: [], reason: 'Không phát hiện ngữ cảnh chat của Tavern' };
         }
         const overlap = Math.max(0, Number(this.settingsStore.get()?.injection?.overlap ?? 4));
         const res = await applyAutoHideInHost(stContext, { compiledThrough, overlap });
         if (res.ok && res.hiddenCount > 0) {
             await this.vcs.recordHiddenRanges(head.commitId, res.ranges);
-            this._pushLog(`手动隐藏已编译楼层：共 ${res.hiddenCount} 楼（酒馆 ${formatAutoHideRanges(res.ranges)}，保留最近 ${overlap} 楼缓冲）`);
+            this._pushLog(`Ẩn thủ công các tầng đã biên soạn: tổng ${res.hiddenCount} tầng (Tavern ${formatAutoHideRanges(res.ranges)}, giữ vùng đệm ${overlap} tầng gần nhất)`);
         }
         return { ...res, overlap };
     }
 
-    // 时光机回滚到更早版本时，自动取消本插件超出新 compiledThrough-overlap 的差额隐藏，防止 Wiki 与原文两头盲区
+    // Khi Cỗ máy thời gian khôi phục về phiên bản sớm hơn, tự hủy phần ẩn chênh lệch của plugin vượt quá compiledThrough-overlap mới, tránh cả Wiki lẫn nguyên văn đều thành điểm mù
     async unhideAfterRollback(targetCommit) {
         if (!targetCommit?.vaultId) return { ok: true, unhiddenCount: 0, ranges: [] };
         const stContext = this.stContextProvider ? this.stContextProvider() : null;
@@ -752,42 +752,42 @@ export class CompileJobQueue {
         if (!deltaRanges.length) return { ok: true, unhiddenCount: 0, ranges: [] };
         const res = await applyUnhideRangesInHost(stContext, deltaRanges);
         if (res.ok && res.unhiddenCount > 0) {
-            // 从插件独立隐藏账本中扣减已恢复的区间，避免用户日后手动 /hide 该区间时被插件误恢复
+            // Trừ các khoảng đã khôi phục khỏi sổ ẩn độc lập của plugin, tránh sau này người dùng tự /hide khoảng đó lại bị plugin khôi phục nhầm
             await this.vcs.removeVaultHiddenRanges(targetCommit.vaultId, res.ranges);
-            this._pushLog(`回滚联动：已自动恢复 ${res.unhiddenCount} 楼原文显示（酒馆 ${formatAutoHideRanges(res.ranges)}）`);
+            this._pushLog(`Liên động khôi phục: đã tự hiển thị lại nguyên văn ${res.unhiddenCount} tầng (Tavern ${formatAutoHideRanges(res.ranges)})`);
         }
         return res;
     }
 
-    // 一键撤销本插件在当前聊天中造成的全部隐藏（绝不碰用户手动 /hide 的楼层）
+    // Một chạm hoàn tác mọi thao tác ẩn do plugin này gây ra trong chat hiện tại (tuyệt không động tới tầng người dùng tự /hide)
     async unhideAllByWikicore() {
         const vaultId = this.vcs.activeVaultId;
-        if (!vaultId) return { ok: false, unhiddenCount: 0, ranges: [], reason: '当前聊天未绑定记忆库' };
+        if (!vaultId) return { ok: false, unhiddenCount: 0, ranges: [], reason: 'Chat hiện tại chưa gắn kho ký ức' };
         const stContext = this.stContextProvider ? this.stContextProvider() : null;
         if (!stContext || !Array.isArray(stContext.chat)) {
-            return { ok: false, unhiddenCount: 0, ranges: [], reason: '未检测到酒馆聊天上下文' };
+            return { ok: false, unhiddenCount: 0, ranges: [], reason: 'Không phát hiện ngữ cảnh chat của Tavern' };
         }
         const pluginHidden = await this.vcs.getVaultHiddenRanges(vaultId);
         if (!pluginHidden.length) {
-            return { ok: true, unhiddenCount: 0, ranges: [], reason: '本插件尚未隐藏过当前聊天的楼层' };
+            return { ok: true, unhiddenCount: 0, ranges: [], reason: 'Plugin này chưa từng ẩn tầng nào của chat hiện tại' };
         }
         const res = await applyUnhideRangesInHost(stContext, pluginHidden);
         await this.vcs.clearVaultHiddenRanges(vaultId);
         if (res.ok && res.unhiddenCount > 0) {
-            this._pushLog(`已恢复本插件隐藏的全部 ${res.unhiddenCount} 楼（酒馆 ${formatAutoHideRanges(res.ranges)}）`);
+            this._pushLog(`Đã khôi phục toàn bộ ${res.unhiddenCount} tầng do plugin này ẩn (Tavern ${formatAutoHideRanges(res.ranges)})`);
         }
         return res;
     }
 
-    // 独立预算整理（与批次写入完全分离）：把超预算人物页的最旧事实无损搬到归档页，
-    // 以一笔独立 commit 落库。budgets 支持 byTitle 点名 / byTier / byCategory / defaultKeepFacts。
+    // Chỉnh lý ngân sách độc lập (tách hoàn toàn khỏi việc ghi theo lô): chuyển không mất mát các sự thật cũ nhất của trang nhân vật vượt ngân sách sang trang lưu trữ,
+    // ghi vào kho bằng một commit độc lập. budgets hỗ trợ byTitle chỉ đích danh / byTier / byCategory / defaultKeepFacts.
     async runCompactionPass({ budgets = {} } = {}) {
         const head = await this.vcs.getHeadCommit();
         if (!head) return { report: [], commit: null };
         const files = await this.vcs.readTreeFiles(head.tree);
         const { files: nextFiles, report } = compactVaultFiles(files, budgets);
         if (!report.length) {
-            this._pushLog('预算整理：没有页面超预算，未做任何变更');
+            this._pushLog('Chỉnh lý ngân sách: không có trang nào vượt ngân sách, không thay đổi gì');
             return { report, commit: null };
         }
         const commit = await this.vcs.createCommit({
@@ -797,18 +797,18 @@ export class CompileJobQueue {
             floorRange: [0, Number(head.compiledThrough || 0)],
             compiledThrough: Number(head.compiledThrough || 0),
             source: 'compaction',
-            summary: `预算整理：${report.map((r) => `${r.title} 搬归档 ${r.moved} 条`).join('；').slice(0, 64)}`,
+            summary: `Chỉnh lý ngân sách: ${report.map((r) => `${r.title} chuyển lưu trữ ${r.moved} mục`).join('; ').slice(0, 64)}`,
             activate: true
         });
         if (typeof this._onCommitPersisted === 'function') {
             await this._onCommitPersisted(commit);
         }
-        this._pushLog(`预算整理完成：${report.length} 页已整理（无损搬家，可单独回滚此 commit）`);
+        this._pushLog(`Chỉnh lý ngân sách xong: ${report.length} trang đã chỉnh lý (chuyển không mất mát, có thể khôi phục riêng commit này)`);
         this._emit('compaction-done');
         return { report, commit };
     }
 
-    // 检查是否存在旧版拆分产生的 *-archive.md 人物归档页
+    // Kiểm tra có trang lưu trữ nhân vật *-archive.md do bản cũ tách ra không
     async getLegacyArchiveStatus() {
         const head = await this.vcs.getHeadCommit();
         if (!head) return { count: 0, paths: [] };
@@ -817,14 +817,14 @@ export class CompileJobQueue {
         return { count: paths.length, paths };
     }
 
-    // 将旧版 *-archive.md 无损合回对应人物主页「已知事实」，独立 commit 落库可随时回滚
+    // Gộp không mất mát *-archive.md của bản cũ trở lại "Sự thật đã biết" của trang nhân vật chính tương ứng, ghi bằng commit độc lập có thể khôi phục bất cứ lúc nào
     async runMergeArchivesPass() {
         const head = await this.vcs.getHeadCommit();
         if (!head) return { report: [], commit: null };
         const files = await this.vcs.readTreeFiles(head.tree);
         const { files: nextFiles, report } = mergeArchivesIntoMainPages(files);
         if (!report.length) {
-            this._pushLog('归档合并：当前没有可合并的旧版归档页');
+            this._pushLog('Gộp lưu trữ: hiện không có trang lưu trữ bản cũ nào để gộp');
             return { report, commit: null };
         }
         const totalRestored = report.reduce((acc, r) => acc + r.restored, 0);
@@ -835,20 +835,20 @@ export class CompileJobQueue {
             floorRange: head.floorRange || [0, Number(head.compiledThrough || 0)],
             compiledThrough: Number(head.compiledThrough || 0),
             source: 'merge-archive',
-            summary: `合并旧归档页回主页：${report.length} 名角色（恢复 ${totalRestored} 条）`,
+            summary: `Gộp trang lưu trữ cũ về trang chính: ${report.length} nhân vật (khôi phục ${totalRestored} mục)`,
             activate: true
         });
         if (typeof this._onCommitPersisted === 'function') {
             await this._onCommitPersisted(commit);
         }
-        this._pushLog(`已将 ${report.length} 个旧归档页无损合回人物主页（共 ${totalRestored} 条，可在时光机回滚）`);
+        this._pushLog(`Đã gộp ${report.length} trang lưu trữ cũ không mất mát về trang nhân vật chính (tổng ${totalRestored} mục, có thể khôi phục trong Cỗ máy thời gian)`);
         this._emit('compaction-done');
         return { report, commit };
     }
 
-    // 整卷归档（与批次写入完全分离）：把攒够一卷的幕摘要交给副模型（模板 ③），
-    // 提炼成一页 wiki/arcs/arc-XXXX-YYYY.md，以一笔独立 commit 落库。
-    // 只读幕摘要、不碰实体页与原始楼层；已归档区间自动跳过，错了可单独回滚此 commit。
+    // Lưu trữ trọn quyển (tách hoàn toàn khỏi việc ghi theo lô): giao các tóm tắt màn đã đủ một quyển cho model phụ (mẫu ③),
+    // chắt lọc thành một trang wiki/arcs/arc-XXXX-YYYY.md, ghi vào kho bằng một commit độc lập.
+    // Chỉ đọc tóm tắt màn, không động tới trang thực thể và tầng gốc; khoảng đã lưu trữ tự bỏ qua, sai có thể khôi phục riêng commit này.
     async getArcStatus({ episodesPerArc = null } = {}) {
         const head = await this.vcs.getHeadCommit();
         if (!head) return { totalEpisodes: 0, archivedCount: 0, readyGroups: [], pendingEpisodes: [] };
@@ -861,20 +861,20 @@ export class CompileJobQueue {
 
     async runArcCompilationPass({ episodesPerArc = null } = {}) {
         const head = await this.vcs.getHeadCommit();
-        if (!head) throw new Error('当前未初始化记忆库，请先初始化或启动冷启动向导');
+        if (!head) throw new Error('Hiện chưa khởi tạo kho ký ức, hãy khởi tạo hoặc chạy trình hướng dẫn khởi động nguội trước');
         const settings = this.settingsStore.get();
         const perArc = Math.max(2, Number(episodesPerArc ?? settings?.runner?.arcRemindEpisodes ?? 8));
         const files = await this.vcs.readTreeFiles(head.tree);
         const plan = planArcGroups(files, { episodesPerArc: perArc });
         if (!plan.readyGroups.length) {
             const msg = plan.totalEpisodes === 0
-                ? '整卷归档：还没有幕摘要，先跑几批编译再来结卷'
-                : `整卷归档：未归档 ${plan.pendingEpisodes.length} 幕，未满一卷（${perArc} 幕），再攒攒`;
+                ? 'Lưu trữ trọn quyển: chưa có tóm tắt màn nào, hãy chạy vài lô biên soạn rồi quay lại kết quyển'
+                : `Lưu trữ trọn quyển: có ${plan.pendingEpisodes.length} màn chưa lưu trữ, chưa đủ một quyển (${perArc} màn), gom thêm đã`;
             this._pushLog(msg);
             return { report: [], commit: null, plan };
         }
         if (!(await this.settingsStore.hasConfiguredApi())) {
-            throw new Error('整卷归档需要副模型 API，请先在 API 页签配好再结卷');
+            throw new Error('Lưu trữ trọn quyển cần API model phụ, hãy cấu hình ở tab API trước rồi kết quyển');
         }
         const extractProfile = this.settingsStore.getProfileForTask('extract');
         const apiKey = await this.settingsStore.getApiKey(extractProfile?.id);
@@ -882,15 +882,15 @@ export class CompileJobQueue {
         const report = [];
         const wasRunning = this.isRunning;
         this.isRunning = true;
-        this.activeTaskLabel = `整卷归档 (0/${plan.readyGroups.length})`;
+        this.activeTaskLabel = `Lưu trữ trọn quyển (0/${plan.readyGroups.length})`;
         this.activeTaskProgress = 1;
         this._emit('state');
         try {
             for (let gi = 0; gi < plan.readyGroups.length; gi++) {
                 const group = plan.readyGroups[gi];
-                this.activeTaskLabel = `整卷归档 (${gi + 1}/${plan.readyGroups.length}) · F${group.startFloor}–F${group.endFloor}`;
+                this.activeTaskLabel = `Lưu trữ trọn quyển (${gi + 1}/${plan.readyGroups.length}) · F${group.startFloor}–F${group.endFloor}`;
                 this.activeTaskProgress = Math.round(((gi + 0.5) / plan.readyGroups.length) * 100);
-                this._pushLog(`[整卷归档] 正在提炼 F${group.startFloor}–F${group.endFloor}（${group.episodes.length} 幕）…`);
+                this._pushLog(`[Lưu trữ trọn quyển] Đang chắt lọc F${group.startFloor}–F${group.endFloor} (${group.episodes.length} màn)…`);
                 const built = await compileArcGroup({
                     group,
                     settings,
@@ -908,7 +908,7 @@ export class CompileJobQueue {
                 nextFiles[built.relPath] = built.markdown;
                 report.push({ relPath: built.relPath, startFloor: group.startFloor, endFloor: group.endFloor, episodes: group.episodes.length });
                 this.activeTaskProgress = Math.round(((gi + 1) / plan.readyGroups.length) * 100);
-                this._pushLog(`[整卷归档] F${group.startFloor}–F${group.endFloor} 已生成`);
+                this._pushLog(`[Lưu trữ trọn quyển] F${group.startFloor}–F${group.endFloor} đã tạo`);
             }
             const commit = await this.vcs.createCommit({
                 vaultId: head.vaultId,
@@ -917,13 +917,13 @@ export class CompileJobQueue {
                 floorRange: [report[0].startFloor, report[report.length - 1].endFloor],
                 compiledThrough: Number(head.compiledThrough || 0),
                 source: 'arc',
-                summary: `整卷归档：${report.map((r) => `F${r.startFloor}–F${r.endFloor}`).join('、')}`,
+                summary: `Lưu trữ trọn quyển: ${report.map((r) => `F${r.startFloor}–F${r.endFloor}`).join(', ')}`,
                 activate: true
             });
             if (typeof this._onCommitPersisted === 'function') {
                 await this._onCommitPersisted(commit);
             }
-            this._pushLog(`整卷归档完成：${report.length} 卷已落库（可去时光机单独回滚此笔）`);
+            this._pushLog(`Lưu trữ trọn quyển xong: ${report.length} quyển đã nhập kho (có thể vào Cỗ máy thời gian khôi phục riêng lần này)`);
             this._emit('arc-done');
             return { report, commit, plan };
         } finally {
@@ -934,10 +934,10 @@ export class CompileJobQueue {
         }
     }
 
-    // 人物画像综合刷新（与逐批流式写入彻底解耦）：
-    // 通读角色全部/近期已知事实（含归档页）+ 其他角色对 TA 的双向关系 + 未回收伏笔，
-    // 整块重写「核心设定 / 当前状态 / 人际关系 / 未兑现约定」，自动清理僵尸键、脏 status 与化石关系，
-    // 绝不修改原始事实，以一笔独立 commit（source: 'profile-sync'）落库，随时可回滚。
+    // Làm mới tổng hợp hồ sơ nhân vật (tách triệt để khỏi việc ghi dòng chảy theo từng lô):
+    // đọc trọn sự thật đã biết toàn bộ/gần đây của nhân vật (gồm trang lưu trữ) + quan hệ hai chiều của nhân vật khác về họ + phục bút chưa thu hồi,
+    // viết lại cả khối "Thiết lập cốt lõi / Trạng thái hiện tại / Quan hệ nhân vật / Ước hẹn chưa thực hiện", tự dọn khóa xác sống, status bẩn và quan hệ hóa thạch,
+    // tuyệt không sửa sự thật gốc, ghi vào kho bằng một commit độc lập (source: 'profile-sync'), có thể khôi phục bất cứ lúc nào.
     async getProfileSynthesisStatus({ minFacts = 4 } = {}) {
         const head = await this.vcs.getHeadCommit();
         if (!head) return { candidates: [], staleCount: 0, totalCandidates: 0 };
@@ -956,7 +956,7 @@ export class CompileJobQueue {
         onProgress = null
     } = {}) {
         const head = await this.vcs.getHeadCommit();
-        if (!head) throw new Error('当前未初始化记忆库，请先初始化或启动冷启动向导');
+        if (!head) throw new Error('Hiện chưa khởi tạo kho ký ức, hãy khởi tạo hoặc chạy trình hướng dẫn khởi động nguội trước');
         const settings = this.settingsStore.get();
         const files = await this.vcs.readTreeFiles(head.tree);
 
@@ -968,14 +968,14 @@ export class CompileJobQueue {
             targetPaths = cands.map((c) => c.relPath);
         }
         if (!targetPaths.length) {
-            this._pushLog('人物画像刷新：没有需要刷新的活跃人物页');
+            this._pushLog('Làm mới hồ sơ nhân vật: không có trang nhân vật đang hoạt động nào cần làm mới');
             return { report: [], commit: null };
         }
 
         let callModel = callModelOverride;
         if (!callModel) {
             if (!(await this.settingsStore.hasConfiguredApi())) {
-                throw new Error('人物画像综合刷新需要副模型 API，请先在 API 页签配好再运行');
+                throw new Error('Làm mới tổng hợp hồ sơ nhân vật cần API model phụ, hãy cấu hình ở tab API trước rồi chạy');
             }
             const profile = this.settingsStore.getProfileForTask('polish') || this.settingsStore.getProfileForTask('extract');
             const apiKey = await this.settingsStore.getApiKey(profile?.id);
@@ -995,20 +995,20 @@ export class CompileJobQueue {
         const report = [];
         const wasRunning = this.isRunning;
         this.isRunning = true;
-        this.activeTaskLabel = `人物画像刷新 (0/${targetPaths.length})`;
+        this.activeTaskLabel = `Làm mới hồ sơ nhân vật (0/${targetPaths.length})`;
         this.activeTaskProgress = 1;
         this._emit('state');
         try {
             for (let i = 0; i < targetPaths.length; i++) {
                 const rp = targetPaths[i];
                 const shortName = rp.split('/').pop().replace(/\.md$/, '');
-                this.activeTaskLabel = `人物画像刷新 (${i + 1}/${targetPaths.length}) · ${shortName}`;
+                this.activeTaskLabel = `Làm mới hồ sơ nhân vật (${i + 1}/${targetPaths.length}) · ${shortName}`;
                 this.activeTaskProgress = Math.round(((i + 0.5) / targetPaths.length) * 100);
                 if (typeof onProgress === 'function') {
                     try { onProgress({ index: i, total: targetPaths.length, relPath: rp }); } catch { /* ignore */ }
                 }
-                this._pushLog(`[画像综合] (${i + 1}/${targetPaths.length}) 正在综合整理 ${shortName} …`);
-                // 传入实时更新的 nextFiles，使后刷新的角色（如主角）可看到刚刷新好的对方双向关系
+                this._pushLog(`[Tổng hợp hồ sơ] (${i + 1}/${targetPaths.length}) Đang tổng hợp chỉnh lý ${shortName} …`);
+                // Truyền nextFiles được cập nhật thời gian thực, để nhân vật làm mới sau (vd. nhân vật chính) thấy được quan hệ hai chiều của đối phương vừa làm mới xong
                 const res = await synthesizeCharacterProfile({
                     relPath: rp,
                     files: nextFiles,
@@ -1026,9 +1026,9 @@ export class CompileJobQueue {
                         relationsCount: res.synth.relations.length
                     });
                     this.activeTaskProgress = Math.round(((i + 1) / targetPaths.length) * 100);
-                    this._pushLog(`[画像综合] ${res.title} 已刷新（${res.updatedSections.join('/')}，未兑现约定 ${res.synth.open_promises.length} 条）`);
+                    this._pushLog(`[Tổng hợp hồ sơ] ${res.title} đã làm mới (${res.updatedSections.join('/')}, ước hẹn chưa thực hiện ${res.synth.open_promises.length} mục)`);
                 } else {
-                    this._pushLog(`[画像综合] 跳过已锁定整页：${res.title}`);
+                    this._pushLog(`[Tổng hợp hồ sơ] Bỏ qua trang đã khóa cả trang: ${res.title}`);
                 }
             }
 
@@ -1042,13 +1042,13 @@ export class CompileJobQueue {
                 floorRange: head.floorRange || [0, Number(head.compiledThrough || 0)],
                 compiledThrough: Number(head.compiledThrough || 0),
                 source: 'profile-sync',
-                summary: `人物画像综合刷新：${report.map((r) => r.title).slice(0, 5).join('、')}${report.length > 5 ? ` 等 ${report.length} 人` : ''}`,
+                summary: `Làm mới tổng hợp hồ sơ nhân vật: ${report.map((r) => r.title).slice(0, 5).join(', ')}${report.length > 5 ? ` và ${report.length} người khác` : ''}`,
                 activate: true
             });
             if (typeof this._onCommitPersisted === 'function') {
                 await this._onCommitPersisted(commit);
             }
-            this._pushLog(`人物画像综合刷新完成：共更新 ${report.length} 名角色（独立提交，可在时光机回滚）`);
+            this._pushLog(`Làm mới tổng hợp hồ sơ nhân vật xong: đã cập nhật tổng ${report.length} nhân vật (commit độc lập, có thể khôi phục trong Cỗ máy thời gian)`);
             this._emit('profile-sync-done');
             return { report, commit };
         } finally {
@@ -1059,7 +1059,7 @@ export class CompileJobQueue {
         }
     }
 
-    // 全量清理配套：清空全部批次记录与待审队列（全量重建时用）
+    // Đi kèm dọn dẹp toàn bộ: xóa sạch mọi bản ghi lô và hàng chờ duyệt (dùng khi dựng lại toàn bộ)
     async clearAllHistory() {
         this.jobs = [];
         this.reviews = [];
@@ -1072,9 +1072,9 @@ export class CompileJobQueue {
         if (idx < 0) return false;
         const [removed] = this.reviews.splice(idx, 1);
         const job = this.jobs.find((j) => j.batchId === removed.batchId && j.status === 'review');
-        if (job) { job.status = 'failed'; job.summary = `已驳回 ${removed.batchId}，可重新编译该区间`; }
+        if (job) { job.status = 'failed'; job.summary = `Đã bác bỏ ${removed.batchId}, có thể biên soạn lại khoảng này`; }
         await this._persist();
-        this._pushLog(`已驳回待审批次 ${removed.batchId}`);
+        this._pushLog(`Đã bác bỏ lô chờ duyệt${removed.batchId}`);
         this._emit('review-resolved');
         return true;
     }

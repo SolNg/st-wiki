@@ -1,4 +1,4 @@
-// 写路径 Step 0 & Step 1：只读原始批次切片生成、动态拼接自定义约束 + 锁定 JSON Schema 抽取与强校验
+// Đường ghi Step 0 & Step 1: tạo lát cắt lô gốc chỉ-đọc, ghép động ràng buộc tự định nghĩa + trích xuất theo JSON Schema đã khóa và kiểm tra chặt
 
 import { DEFAULT_PROMPTS, DEFAULT_STRIP_TAGS, LOCKED_EXTRACTION_SCHEMA, resolveExtractDetailPreset } from '../config/defaults.js';
 import { hash8 } from '../storage/mini-vcs.js';
@@ -43,15 +43,15 @@ function escapeRegExp(s) {
     return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// 清洗酒馆 RP 单楼中的自定义闭合标签（如 <think_nya>、<UpdateVariable>、<comment>）、<style>/<script> 与冗余 HTML 标记
+// Làm sạch các thẻ đóng tự định nghĩa trong một tầng RP của Tavern (vd. <think_nya>, <UpdateVariable>, <comment>), <style>/<script> và thẻ HTML thừa
 export function sanitizeRpMessageForCompile(rawText, { maxCharsPerFloor = 3600, stripTags = DEFAULT_STRIP_TAGS } = {}) {
     let s = String(rawText || '');
-    // 1. 始终剥离样式表、脚本与 HTML 注释
+    // 1. Luôn bóc bảng style, script và chú thích HTML
     s = s.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
     s = s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
     s = s.replace(/<!--[\s\S]*?-->/g, '');
 
-    // 2. 按用户配置的自定义闭合标签列表精确剥离（支持成对闭合 <tag>...</tag>、自闭合 <tag/> 及通配前缀如 think*）
+    // 2. Bóc chính xác theo danh sách thẻ đóng tự định nghĩa do người dùng cấu hình (hỗ trợ cặp đóng <tag>...</tag>, tự đóng <tag/> và tiền tố đại diện như think*)
     const tags = Array.isArray(stripTags) && stripTags.length > 0 ? stripTags : DEFAULT_STRIP_TAGS;
     for (const rawTag of tags) {
         const clean = String(rawTag || '').trim().replace(/^<\/?|\/?>$/g, '');
@@ -59,38 +59,38 @@ export function sanitizeRpMessageForCompile(rawText, { maxCharsPerFloor = 3600, 
         const pattern = clean.endsWith('*')
             ? `${escapeRegExp(clean.slice(0, -1))}[a-zA-Z0-9_-]*`
             : escapeRegExp(clean);
-        // 先剥离成对闭合块（支持未闭合残留到文末的 think 标签）
+        // Bóc khối cặp đóng trước (hỗ trợ thẻ think chưa đóng sót tới cuối văn bản)
         const pairRe = new RegExp(`<(${pattern})\\b[^>]*>[\\s\\S]*?<\\/\\1>`, 'gi');
         s = s.replace(pairRe, '');
-        // 再剥离自闭合标签，如 <StatusPlaceHolderImpl/>
+        // Rồi bóc thẻ tự đóng, vd. <StatusPlaceHolderImpl/>
         const selfCloseRe = new RegExp(`<${pattern}\\b[^>]*\\/?>`, 'gi');
         s = s.replace(selfCloseRe, '');
     }
 
-    // 3. 将块级 HTML 标签换为换行，剥离其余内联标签保留文字内容
+    // 3. Đổi thẻ HTML cấp khối thành xuống dòng, bóc các thẻ nội tuyến còn lại và giữ nội dung chữ
     s = s.replace(/<\/?(?:div|p|br|tr|li|section|article|header|footer|h[1-6])[^>]*>/gi, '\n');
     s = s.replace(/<[^>]+>/g, ' ');
 
-    // 4. 清理多余空白与空行
+    // 4. Dọn khoảng trắng và dòng trống thừa
     s = s.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
     if (s.length > maxCharsPerFloor) {
         const head = Math.floor(maxCharsPerFloor * 0.65);
         const tail = maxCharsPerFloor - head;
-        s = `${s.slice(0, head)}\n…（本楼过长，已自动省略中间冗余排版）…\n${s.slice(-tail)}`;
+        s = `${s.slice(0, head)}\n… (tầng này quá dài, đã tự lược bỏ phần trình bày thừa ở giữa) …\n${s.slice(-tail)}`;
     }
     return s;
 }
 
-// Step 0：将选定楼层切片序列化为只读 raw/chats/fXXXX-YYYY.md
+// Step 0: tuần tự hóa lát cắt các tầng đã chọn thành raw/chats/fXXXX-YYYY.md chỉ-đọc
 export function formatRawBatchMarkdown(messages, startFloor, endFloor, { sanitize = false, stripTags = DEFAULT_STRIP_TAGS } = {}) {
     const lines = [
         `# Raw Chat Slice ${makeBatchId(startFloor, endFloor)}`,
         ''
     ];
     for (let floor = startFloor; floor <= endFloor; floor++) {
-        const msg = messages[floor - 1]; // 1-based 楼层号对应 0-based 数组下标
-        if (!isCompilableMessage(msg)) continue; // /hide 楼（is_system）也是正常对话，必须编译；只跳过空消息与酒馆注释
-        const speaker = String(msg.name || (msg.is_user ? '主角' : '角色')).trim();
+        const msg = messages[floor - 1]; // Số tầng 1-based ứng với chỉ số mảng 0-based
+        if (!isCompilableMessage(msg)) continue; // Tầng /hide (is_system) cũng là hội thoại bình thường, bắt buộc biên soạn; chỉ bỏ qua tin rỗng và chú thích của Tavern
+        const speaker = String(msg.name || (msg.is_user ? 'Nhân vật chính' : 'Nhân vật')).trim();
         const uid = computeMessageUid(msg);
         const rawBody = String(msg.mes || msg.content || '').trim();
         const body = sanitize ? sanitizeRpMessageForCompile(rawBody, { stripTags }) : rawBody;
@@ -104,14 +104,14 @@ export function formatRawBatchMarkdown(messages, startFloor, endFloor, { sanitiz
 export function buildEntityBriefTable(vaultManager, maxItems = 120, filesByRelPath = null) {
     const pages = vaultManager?.mainVault ? vaultManager.mainVault.listPages() : [];
     const filtered = pages.filter((p) => p.category !== '_meta' && p.category !== 'episode' && p.category !== 'arc' && p.category !== 'archive');
-    if (filtered.length === 0) return '（当前知识库尚无实体，请按剧情提取核心实体）';
+    if (filtered.length === 0) return '(Kho tri thức hiện chưa có thực thể nào, hãy trích xuất các thực thể cốt lõi theo cốt truyện)';
 
     const clip = (t, n) => {
         const x = String(t || '').replace(/\s+/g, ' ').trim();
         return x.length > n ? `${x.slice(0, n)}…` : x;
     };
-    // 人物页附带「当前状态 / 人际关系 / 未兑现约定」现状：模型看得见旧值，才会发现关系已过时并发更新指令
-    // （注意 WASM listPages 返回 snake_case 的 rel_path，必须同时兼容 relPath 与 rel_path）。
+    // Trang nhân vật kèm hiện trạng "Trạng thái hiện tại / Quan hệ nhân vật / Ước hẹn chưa thực hiện": model thấy được giá trị cũ mới phát hiện quan hệ đã lạc hậu và phát lệnh cập nhật
+    // (lưu ý WASM listPages trả rel_path dạng snake_case, bắt buộc tương thích cả relPath và rel_path).
     const stateLines = (page) => {
         if (!filesByRelPath || page.category !== 'character') return '';
         const rel = page.relPath || page.rel_path || '';
@@ -120,20 +120,20 @@ export function buildEntityBriefTable(vaultManager, maxItems = 120, filesByRelPa
         try {
             const parsed = parsePageMarkdown(content);
             const out = [];
-            const stateSec = parsed.sections.find((x) => x.heading === '当前状态');
+            const stateSec = parsed.sections.find((x) => x.heading === 'Trạng thái hiện tại');
             if (stateSec) {
                 const items = parseSectionBullets(stateSec.content).slice(0, 3).map((b) => clip(b, 56));
-                if (items.length) out.push(`现状：${items.join('；')}`);
+                if (items.length) out.push(`Hiện trạng: ${items.join('; ')}`);
             }
-            const relSec = parsed.sections.find((x) => x.heading === '人际关系');
+            const relSec = parsed.sections.find((x) => x.heading === 'Quan hệ nhân vật');
             if (relSec) {
                 const items = parseSectionBullets(relSec.content).slice(0, 5).map((b) => clip(b, 56));
-                if (items.length) out.push(`关系：${items.join('；')}`);
+                if (items.length) out.push(`Quan hệ: ${items.join('; ')}`);
             }
-            const promSec = parsed.sections.find((x) => x.heading === '未兑现约定');
+            const promSec = parsed.sections.find((x) => x.heading === 'Ước hẹn chưa thực hiện');
             if (promSec) {
                 const items = parseSectionBullets(promSec.content).slice(0, 3).map((b) => clip(b, 56));
-                if (items.length) out.push(`未了约定：${items.join('；')}`);
+                if (items.length) out.push(`Ước hẹn chưa xong: ${items.join('; ')}`);
             }
             return out.length ? `\n  ${out.join('\n  ')}` : '';
         } catch { return ''; }
@@ -142,7 +142,7 @@ export function buildEntityBriefTable(vaultManager, maxItems = 120, filesByRelPa
     return filtered
         .slice(0, maxItems)
         .map((p) => {
-            const aliases = p.aliases?.length ? ` | 别名: ${p.aliases.join('、')}` : '';
+            const aliases = p.aliases?.length ? ` | Biệt danh: ${p.aliases.join(', ')}` : '';
             const sum = p.summary ? ` — ${p.summary}` : '';
             return `- [${p.category}] ${p.title}${aliases}${sum}${stateLines(p)}`;
         })
@@ -151,21 +151,21 @@ export function buildEntityBriefTable(vaultManager, maxItems = 120, filesByRelPa
 
 export function buildExtractionMessages({ rawBatch, batchId, entityIndex, settings }) {
     const tpl = settings?.prompts?.templates?.extract || DEFAULT_PROMPTS.extract;
-    const customRules = (settings?.prompts?.customRules || '').trim() || '（无额外自定义约束）';
+    const customRules = (settings?.prompts?.customRules || '').trim() || '(không có ràng buộc tự định nghĩa bổ sung)';
 
-    // 详略档位（电报体/叙事体/细节体）决定尾部篇幅指令；用户自定义模板与约束照常生效
+    // Mức chi tiết (điện tín/tự sự/chi tiết) quyết định chỉ thị độ dài ở cuối; mẫu và ràng buộc tự định nghĩa của người dùng vẫn có hiệu lực như thường
     const detailPreset = resolveExtractDetailPreset(settings);
     const userContent = tpl
         .replaceAll('{{custom_rules}}', customRules)
         .replaceAll('{{entity_index}}', entityIndex)
         .replaceAll('{{batch_id}}', batchId)
         .replaceAll('{{raw_batch}}', rawBatch) +
-        `\n\n仅输出单个合法 JSON 对象，不加解释与围栏。详略档位：${detailPreset.label}。${detailPreset.tailInstruction}`;
+        `\n\nChỉ xuất một đối tượng JSON hợp lệ duy nhất, không kèm giải thích và rào code. Toàn bộ nội dung văn bản (summary, value, text, detail…) viết bằng tiếng Việt; tên riêng giữ đúng như trong nguyên văn và bảng thực thể. Mức chi tiết: ${detailPreset.label}. ${detailPreset.tailInstruction}`;
 
     const systemContent = [
-        '严格返回单个合法 JSON 对象，不输出解释文字、思考过程或多余围栏。',
-        '字段约束：\n1. set_status 只允许 alive / dead / missing / sealed，禁止写入剧情句子。\n2. set_state 的 field 固定选用 状态 / 身体状况 / 所在地 / 目标 / 进度，只记本批结束时仍持续成立的状态，不记一次性瞬时动作。\n3. set_relation 对照实体简表，关系明显深化或改变时更新为本批结束时的真实关系。\n4. foreshadowing_ops 同时记录角色间的长期约定，写明涉及对象，兑现后发 resolve。\n5. 不为无名群体或一次性路人建 new_entities。\n6. 所有 floor 填原文标题中的绝对楼层号，禁止填批内相对序号。',
-        '底层 JSON Schema 契约：',
+        'Chỉ trả về một đối tượng JSON hợp lệ duy nhất, không xuất văn bản giải thích, quá trình suy nghĩ hay rào code thừa.',
+        'Ràng buộc trường:\n1. set_status chỉ cho phép alive / dead / missing / sealed, cấm ghi câu cốt truyện.\n2. field của set_state cố định chọn một trong Trạng thái / Thể trạng / Vị trí / Mục tiêu / Tiến độ, chỉ ghi trạng thái vẫn còn duy trì khi lô này kết thúc, không ghi hành động tức thời một lần.\n3. set_relation đối chiếu bảng tóm tắt thực thể, khi quan hệ rõ ràng sâu thêm hoặc thay đổi thì cập nhật thành quan hệ thực tế lúc lô này kết thúc.\n4. foreshadowing_ops đồng thời ghi các ước hẹn dài hạn giữa nhân vật, ghi rõ đối tượng liên quan, thực hiện xong thì phát resolve.\n5. Không lập new_entities cho nhóm vô danh hoặc người qua đường xuất hiện một lần.\n6. Mọi floor điền số tầng tuyệt đối trong tiêu đề nguyên văn, cấm điền số thứ tự tương đối trong lô.',
+        'Khế ước JSON Schema tầng đáy:',
         LOCKED_EXTRACTION_SCHEMA
     ].join('\n\n');
 
@@ -177,45 +177,45 @@ export function buildExtractionMessages({ rawBatch, batchId, entityIndex, settin
 
 function extractJsonObjectText(rawText) {
     let s = String(rawText || '').trim();
-    // 剥离模型可能夹带的 <think>...</think> 推理段
+    // Bóc đoạn suy luận <think>...</think> mà model có thể kèm theo
     s = s.replace(/<(?:think|thinking)>[\s\S]*?<\/(?:think|thinking)>/gi, '').trim();
     const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
     if (fence) {
         s = fence[1].trim();
     } else if (/^```(?:json)?/i.test(s)) {
-        // 截断时可能只有开头 ```json 没有结尾 ```
+        // Khi bị cắt cụt có thể chỉ có ```json ở đầu mà không có ``` ở cuối
         s = s.replace(/^```(?:json)?\s*/i, '').trim();
     }
     const firstBrace = s.indexOf('{');
     if (firstBrace >= 0) {
         const lastBrace = s.lastIndexOf('}');
-        // 如果完整闭合取到最后一个 }，否则保留从 { 到末尾交给截断修复器
+        // Nếu đóng trọn vẹn thì lấy tới dấu } cuối cùng, nếu không thì giữ từ { tới cuối để bộ sửa cắt cụt xử lý
         s = lastBrace > firstBrace ? s.slice(firstBrace) : s.slice(firstBrace);
     }
     return s;
 }
 
-// 截断 JSON 自动闭合修复器：救回因模型输出触及 max_tokens 而在末尾截断的合法前缀
+// Bộ sửa tự đóng JSON bị cắt cụt: cứu phần tiền tố hợp lệ khi đầu ra của model chạm max_tokens và bị cắt ở cuối
 export function repairTruncatedJson(rawText) {
     let s = extractJsonObjectText(rawText);
-    if (!s) throw new Error('模型返回内容为空（请检查 API Key、模型 ID 及 Max Tokens 设置）');
+    if (!s) throw new Error('Model trả về nội dung rỗng (hãy kiểm tra API Key, ID model và cấu hình Max Tokens)');
 
-    // 先尝试直接解析（含去除尾逗号的小容错）
+    // Thử phân tích trực tiếp trước (có dung sai nhỏ là bỏ dấu phẩy thừa ở cuối)
     try {
         return JSON.parse(s);
     } catch {
-        // 如果末尾多出了非 JSON 尾部文字，截到最后一个 } 再试
+        // Nếu cuối có thừa chữ không phải JSON, cắt tới dấu } cuối cùng rồi thử lại
         const lastBrace = s.lastIndexOf('}');
         if (lastBrace > 0) {
             try {
                 return JSON.parse(s.slice(0, lastBrace + 1));
             } catch {
-                // 继续走截断修复
+                // Tiếp tục đi theo nhánh sửa cắt cụt
             }
         }
     }
 
-    // 扫描字符串与嵌套栈，记录最后一个安全的边界位置并自动补全缺失的闭合括号
+    // Quét chuỗi và ngăn xếp lồng nhau, ghi lại vị trí biên an toàn cuối cùng và tự bổ sung các dấu ngoặc đóng còn thiếu
     let inStr = false;
     let escaped = false;
     const stack = [];
@@ -242,7 +242,7 @@ export function repairTruncatedJson(rawText) {
         }
     }
 
-    // 优先回退到完整对象结尾 `},`，避免保留缺字段的残缺尾对象；次选 `],` / `",`，最后保底补全半句
+    // Ưu tiên lùi về cuối một đối tượng đầy đủ `},`, tránh giữ đối tượng đuôi khuyết trường; thứ đến `],` / `",`, cuối cùng chốt chặn bằng cách bổ sung nửa câu
     const candidates = [];
     let cutObj = s;
     for (let tries = 0; tries < 4; tries++) {
@@ -265,7 +265,7 @@ export function repairTruncatedJson(rawText) {
     candidates.push(trimmed);
 
     for (const cand of candidates) {
-        // 重新计算该候选串的未闭合栈并闭合
+        // Tính lại ngăn xếp chưa đóng của chuỗi ứng viên này rồi đóng lại
         let cInStr = false;
         let cEsc = false;
         const cStack = [];
@@ -284,7 +284,7 @@ export function repairTruncatedJson(rawText) {
         }
         let fixed = cand.trim().replace(/,\s*$/, '');
         if (cInStr) fixed = fixed.replace(/\\+$/, '') + '"';
-        // 清理结尾悬挂的 "key": 残片
+        // Dọn mảnh "key": treo lơ lửng ở cuối
         fixed = fixed.replace(/,\s*"[^"]*"\s*:\s*$/, '');
         fixed = fixed.replace(/,\s*$/, '');
         for (let j = cStack.length - 1; j >= 0; j--) {
@@ -296,13 +296,13 @@ export function repairTruncatedJson(rawText) {
                 return parsed;
             }
         } catch {
-            // 试下一个更早的安全截断点
+            // Thử điểm cắt an toàn sớm hơn tiếp theo
         }
     }
 
     const sample = String(rawText || '').slice(0, 180).replace(/\s+/g, ' ');
     throw new Error(
-        `副模型返回的 JSON 不完整或格式不合法（常见原因：单批楼层原文过长导致输出触及 Max Tokens 截断，建议将单批跨度设为 5–10 楼或将 Max Tokens 调至 8192）。返回片段：${sample}`
+        `JSON do model phụ trả về không đầy đủ hoặc sai định dạng (nguyên nhân thường gặp: nguyên văn các tầng trong một lô quá dài khiến đầu ra chạm Max Tokens và bị cắt, nên đặt độ rộng mỗi lô 5–10 tầng hoặc nâng Max Tokens lên 8192). Đoạn trả về: ${sample}`
     );
 }
 
@@ -312,7 +312,7 @@ export function parseAndValidateChangeset(rawText, fallbackBatchId = '') {
         : rawText;
 
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-        throw new Error('副模型返回结果不是合法 JSON 对象');
+        throw new Error('Kết quả model phụ trả về không phải đối tượng JSON hợp lệ');
     }
 
     const toStrArr = (v) => (Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : []);
@@ -324,7 +324,7 @@ export function parseAndValidateChangeset(rawText, fallbackBatchId = '') {
                 const rawReality = String(e.reality || 'fact').trim().toLowerCase();
                 return {
                     floor: Number(e.floor) || 0,
-                    // 任何未知 reality 严禁当作 fact，降级为 rumor 守住防幻觉底线
+                    // Mọi reality không xác định tuyệt đối không coi là fact, hạ xuống rumor để giữ chốt chống ảo giác
                     reality: VALID_REALITIES.has(rawReality) ? rawReality : 'rumor',
                     actors: toStrArr(e.actors),
                     witnesses: toStrArr(e.witnesses),
